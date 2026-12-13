@@ -13,7 +13,10 @@ public class Plugin : BasePlugin
 {
     internal const string GUID = "SeiyaDev.DWNO.BigStats";
     internal const string PluginName = "BigStats";
-    internal const string PluginVersion = "1.1.0";
+    internal const string PluginVersion = "1.1.1";
+
+    private const int OriginalHpMpCap = 99_999;
+    private const int OriginalStatCap = 9_999;
 
     private const int HpMpCap = 999_999;
     private const int StatCap = 99_999;
@@ -32,17 +35,17 @@ public class Plugin : BasePlugin
         if (stats == null) return;
 
         // Preserve the game's minimums and all unrelated initialization.
-        if (d.m_hpMax == 99_999 && stats.m_hp > d.m_hpMax)
+        if (d.m_hpMax == OriginalHpMpCap && stats.m_hp > d.m_hpMax)
             d.m_hp = d.m_hpMax = Math.Min(stats.m_hp, HpMpCap);
-        if (d.m_mpMax == 99_999 && stats.m_mp > d.m_mpMax)
+        if (d.m_mpMax == OriginalHpMpCap && stats.m_mp > d.m_mpMax)
             d.m_mp = d.m_mpMax = Math.Min(stats.m_mp, HpMpCap);
-        if (d.m_forcefulness == 9_999 && stats.m_forcefulness > d.m_forcefulness)
+        if (d.m_forcefulness == OriginalStatCap && stats.m_forcefulness > d.m_forcefulness)
             d.m_forcefulness = Math.Min(stats.m_forcefulness, StatCap);
-        if (d.m_robustness == 9_999 && stats.m_robustness > d.m_robustness)
+        if (d.m_robustness == OriginalStatCap && stats.m_robustness > d.m_robustness)
             d.m_robustness = Math.Min(stats.m_robustness, StatCap);
-        if (d.m_cleverness == 9_999 && stats.m_cleverness > d.m_cleverness)
+        if (d.m_cleverness == OriginalStatCap && stats.m_cleverness > d.m_cleverness)
             d.m_cleverness = Math.Min(stats.m_cleverness, StatCap);
-        if (d.m_rapidity == 9_999 && stats.m_rapidity > d.m_rapidity)
+        if (d.m_rapidity == OriginalStatCap && stats.m_rapidity > d.m_rapidity)
             d.m_rapidity = Math.Min(stats.m_rapidity, StatCap);
     }
 
@@ -51,7 +54,7 @@ public class Plugin : BasePlugin
         public int Hp, Mp;
     }
 
-    // Save the pools before the native skill can truncate them to 99,999.
+    // Save the pools before the native skill can apply the original cap.
     [HarmonyPatch(typeof(DigimonCtrl), "SetTensionAbnormal")]
     [HarmonyPrefix]
     public static void SetTensionAbnormal_Prefix(DigimonCtrl __instance, out Pools __state)
@@ -80,16 +83,16 @@ public class Plugin : BasePlugin
         var skill = ParameterHighTensionSkill.GetParam(data.m_defaultData.m_highTension);
         if (skill == null) return;
 
-        if (skill.m_maxHpTime > 0 && d.m_hp == 99_999)
+        if (skill.m_maxHpTime > 0 && d.m_hp == OriginalHpMpCap)
         {
             int boosted = BoostedMax(__instance.m_originHp, __instance.m_maxHpRate);
-            if (boosted > 99_999)
+            if (boosted > OriginalHpMpCap)
                 d.m_hp = ApplyBoost(__state.Hp, skill.m_healHp, d.m_hpMax, boosted);
         }
-        if (skill.m_maxMpTime > 0 && d.m_mp == 99_999)
+        if (skill.m_maxMpTime > 0 && d.m_mp == OriginalHpMpCap)
         {
             int boosted = BoostedMax(__instance.m_originMp, __instance.m_maxMpRate);
-            if (boosted > 99_999)
+            if (boosted > OriginalHpMpCap)
                 d.m_mp = ApplyBoost(__state.Mp, skill.m_healMp, d.m_mpMax, boosted);
         }
     }
@@ -99,16 +102,16 @@ public class Plugin : BasePlugin
     public static void UpdateAbnormal_Postfix(DigimonCtrl __instance)
     {
         var d = __instance.m_data?.m_commonData;
-        if (d == null || (d.m_hpMax != 99_999 && d.m_mpMax != 99_999)) return;
+        if (d == null || (d.m_hpMax != OriginalHpMpCap && d.m_mpMax != OriginalHpMpCap)) return;
         var timers = d.m_BattleTensionAbnormaly;
         const int hp = (int)ParameterAttackData.TensionAbnormalIndex.Abnormal_HPMaxUp;
         const int mp = (int)ParameterAttackData.TensionAbnormalIndex.Abnormal_MPMaxUp;
         if (timers == null || timers.Length <= mp) return;
         // Never heal on frame updates. Let the original code handle expiration.
-        if (d.m_hpMax == 99_999 && timers[hp] > 0)
-            d.m_hpMax = Math.Max(99_999, BoostedMax(__instance.m_originHp, __instance.m_maxHpRate));
-        if (d.m_mpMax == 99_999 && timers[mp] > 0)
-            d.m_mpMax = Math.Max(99_999, BoostedMax(__instance.m_originMp, __instance.m_maxMpRate));
+        if (d.m_hpMax == OriginalHpMpCap && timers[hp] > 0)
+            d.m_hpMax = Math.Max(OriginalHpMpCap, BoostedMax(__instance.m_originHp, __instance.m_maxHpRate));
+        if (d.m_mpMax == OriginalHpMpCap && timers[mp] > 0)
+            d.m_mpMax = Math.Max(OriginalHpMpCap, BoostedMax(__instance.m_originMp, __instance.m_maxMpRate));
     }
 
 
@@ -139,17 +142,17 @@ public class Plugin : BasePlugin
 
         float bonus = player.m_partnersTrust * 0.5f * 0.01f;
         // The game initializes both pools to full. Only replace values at the old limits.
-        if (d.m_hpMax == 99_999)
+        if (d.m_hpMax == OriginalHpMpCap)
             d.m_hp = d.m_hpMax = ExEValue(a.m_hpMax, b.m_hpMax, stats.m_hp, bonus, abilityRate, HpMpCap);
-        if (d.m_mpMax == 99_999)
+        if (d.m_mpMax == OriginalHpMpCap)
             d.m_mp = d.m_mpMax = ExEValue(a.m_mpMax, b.m_mpMax, stats.m_mp, bonus, abilityRate, HpMpCap);
-        if (d.m_forcefulness == 9_999)
+        if (d.m_forcefulness == OriginalStatCap)
             d.m_forcefulness = ExEValue(a.m_forcefulness, b.m_forcefulness, stats.m_forcefulness, bonus, abilityRate, StatCap);
-        if (d.m_robustness == 9_999)
+        if (d.m_robustness == OriginalStatCap)
             d.m_robustness = ExEValue(a.m_robustness, b.m_robustness, stats.m_robustness, bonus, abilityRate, StatCap);
-        if (d.m_cleverness == 9_999)
+        if (d.m_cleverness == OriginalStatCap)
             d.m_cleverness = ExEValue(a.m_cleverness, b.m_cleverness, stats.m_cleverness, bonus, abilityRate, StatCap);
-        if (d.m_rapidity == 9_999)
+        if (d.m_rapidity == OriginalStatCap)
             d.m_rapidity = ExEValue(a.m_rapidity, b.m_rapidity, stats.m_rapidity, bonus, abilityRate, StatCap);
     }
 
