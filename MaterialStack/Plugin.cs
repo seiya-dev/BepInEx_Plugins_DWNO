@@ -10,7 +10,7 @@ using Storage = ItemStorageData.StorageType;
 
 namespace MaterialStack;
 
-[BepInPlugin(Id, "MaterialStack", "1.0.0")]
+[BepInPlugin(Id, "MaterialStack", "1.0.1")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed class Plugin : BasePlugin
 {
@@ -23,7 +23,7 @@ public sealed class Plugin : BasePlugin
     {
         logger = Log;
         Harmony.CreateAndPatchAll(typeof(Plugin), Id);
-        Log.LogInfo($"MaterialStack 1.0.0 loaded (stack size {StackSize})");
+        Log.LogInfo($"MaterialStack 1.0.1 loaded (stack size {StackSize})");
     }
 
     // The vanilla UI disables both quantity labels for materials and key items.
