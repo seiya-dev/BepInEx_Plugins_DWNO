@@ -1,4 +1,5 @@
 using System;
+using DropArray = Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<uint>;
 using System.Collections.Generic;
 using BepInEx;
 using BepInEx.Logging;
@@ -99,69 +100,138 @@ public sealed class Plugin : BasePlugin
 
     [HarmonyPatch(typeof(uItemPickPanel), "GetRequestItemPickCount")]
     [HarmonyPrefix, HarmonyPriority(Priority.First)]
-    private static void BeginQuantityCheck(uItemPickPanel __instance) => gathering = __instance;
+    private static void BeginQuantityCheck(uItemPickPanel __instance)
+    {
+        gathering = __instance;
+        estimatingYield = true;
+    }
 
     [HarmonyPatch(typeof(uItemPickPanel), "GetRequestItemPickCount")]
     [HarmonyFinalizer]
-    private static void EndQuantityCheck() => gathering = null;
-
-    // OneHitResource repeats the request once per remaining harvest. If the
-    // optional mod is present, read its live settings without changing them.
-    private static int HarvestCost(ItemPickPointTimeRebirth point)
+    private static void EndQuantityCheck()
     {
-        foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+        gathering = null;
+        estimatingYield = false;
+    }
+
+    // Exact drops only live until the next load. The game saves its own attempt count.
+    private sealed record Remainder(int NaturalAttempts, int Spent, int BatchSize, uint[] Ids);
+    [ThreadStatic] private static int attemptsBefore;
+    private static readonly Dictionary<uint, Remainder> pending = new();
+    [ThreadStatic] private static uItemPickPanel rolling;
+    [ThreadStatic] private static bool estimatingYield;
+
+    private static Slot[] Snapshot(ItemStorageData storage)
+    {
+        int capacity = storage.GetTypeMaxNum(Storage.MATERIAL);
+        var bag = storage.m_itemDataListTbl[(int)Storage.MATERIAL];
+        if (capacity <= 0 || capacity > SavedSlots || bag == null || bag.Count < capacity) return null;
+        var slots = new Slot[capacity];
+        for (int i = 0; i < capacity; i++)
         {
-            var type = asm.GetType("OneHitResource.Plugin");
-            if (type == null) continue;
-            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Static |
-                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
-            object Setting(string name)
-            {
-                var field = type.GetField(name, flags)?.GetValue(null);
-                return field?.GetType().GetProperty("Value")?.GetValue(field);
-            }
-            if (Setting("oneHitNode") is not bool enabled) return 0;
-            if (!enabled) return 1;
-            if (Setting("resourceMultiplier") is not float multiplier ||
-                !float.IsFinite(multiplier) || multiplier < 1f || multiplier > 1000f) return 0;
-            return checked(point.remainderPickCount * (int)Math.Ceiling(multiplier));
+            var item = bag[i];
+            if (item == null || item.m_itemNum < 0 ||
+                (item.m_itemID == Slot.Empty) != (item.m_itemNum == 0)) return null;
+            slots[i] = new Slot(item.m_itemID, item.m_itemNum);
         }
-        return 1;
+        return slots;
     }
 
     [HarmonyPatch(typeof(ItemStorageData), "GetEmptyNum", new Type[] { typeof(Storage) })]
     [HarmonyPostfix]
     private static void CheckStackRoom(ItemStorageData __instance, Storage __0, ref int __result)
     {
-        if (__0 != Storage.MATERIAL || __result != 0 || gathering == null) return;
+        if (__0 != Storage.MATERIAL || gathering == null || __result < 0 || (!estimatingYield && __result > 0)) return;
         try
         {
             var point = gathering.m_targetItemPickPoint?.TryCast<ItemPickPointTimeRebirth>();
             if (point == null || point.remainderPickCount <= 0) return;
-            var data = point.m_parameterMaterialPickPointData;
-            if (data == null) return;
-            int n = data.GetItemDataLength();
-            if (n <= 0 || n > 8) return;
-            var ids = new uint[n];
-            for (int i = 0; i < n; i++)
+            var slots = Snapshot(__instance);
+            if (slots == null) return;
+            uint[] ids;
+            if (pending.TryGetValue(point.id, out var saved))
+                ids = saved.Ids;
+            else
             {
-                var drop = data.GetItemData(i);
-                if (drop == null) return;
-                ids[i] = drop.id;
+                var data = point.m_parameterMaterialPickPointData;
+                if (data == null) return;
+                int n = data.GetItemDataLength();
+                if (n <= 0 || n > 8) return;
+                ids = new uint[n];
+                for (int i = 0; i < n; i++) ids[i] = data.GetItemData(i).id;
             }
-            int capacity = __instance.GetTypeMaxNum(Storage.MATERIAL);
-            var bag = __instance.m_itemDataListTbl[(int)Storage.MATERIAL];
-            if (capacity <= 0 || capacity > SavedSlots || bag == null || bag.Count < capacity) return;
-            var slots = new Slot[capacity];
-            for (int i = 0; i < capacity; i++)
-            {
-                var entry = bag[i];
-                if (entry == null || entry.m_itemID == Slot.Empty || entry.m_itemNum <= 0) return;
-                slots[i] = new Slot(entry.m_itemID, entry.m_itemNum);
-            }
-            __result = GuaranteedRoom(slots, ids, HarvestCost(point));
+            // Let the native yield calculation run before limiting it by available space.
+            if (Split(slots, ids).taken.Length > 0) __result = estimatingYield ? SavedSlots : 1;
         }
         catch (Exception ex) { logger.LogWarning(ex); }
+    }
+
+    // The callback rolls the loot (including OneHitResource), assigns m_itemIds,
+    // then requests the material list before copying the IDs and showing the result.
+    [HarmonyPatch(typeof(uItemPickPanel), "GetRequestItemPickCount")]
+    [HarmonyPostfix]
+    private static void ExpectDrop(uItemPickPanel __instance, ref int __result)
+    {
+        rolling = __instance;
+        var point = __instance.m_targetItemPickPoint?.TryCast<ItemPickPointTimeRebirth>();
+        attemptsBefore = point == null ? 0 : point.remainderPickCount;
+        // A zero-size request consumes the reserved visit without rolling extra items.
+        if (point != null && pending.ContainsKey(point.id)) __result = 0;
+    }
+
+    [HarmonyPatch(typeof(ItemStorageData), "GetItemListKindBit",
+        new Type[] { typeof(Storage), typeof(ParameterItemData.KindIndexBit) })]
+    [HarmonyPostfix]
+    private static void FilterDrops(ItemStorageData __instance, Storage __0, ParameterItemData.KindIndexBit __1)
+    {
+        if (rolling == null || __0 != Storage.MATERIAL || (int)__1 != 32) return;
+        var panel = rolling;
+        rolling = null;
+        try
+        {
+            var point = panel.m_targetItemPickPoint?.TryCast<ItemPickPointTimeRebirth>();
+            if (point == null || point.m_materialPickPointData == null) return;
+            uint key = point.id;
+            pending.TryGetValue(key, out var saved);
+            uint[] drops = saved?.Ids ?? (uint[])panel.m_itemIds;
+            if (drops == null || drops.Length == 0) return;
+            var slots = Snapshot(__instance);
+            if (slots == null) return;
+            var (taken, left) = Split(slots, drops);
+            if (saved == null && left.Length == 0) return;
+            int attempts = saved?.NaturalAttempts ?? Math.Max(0, point.remainderPickCount);
+            panel.m_itemIds = new DropArray(taken);
+            // OneHitResource can consume multiple attempts in one batch.
+            // Keep a partially used attempt available, with no extra attempts on retries.
+            int spent = saved?.Spent ?? Math.Max(0, attemptsBefore - attempts);
+            int batchSize = saved?.BatchSize ?? drops.Length;
+            int restored = (int)(((long)spent * left.Length + batchSize - 1) / batchSize);
+            if (left.Length == 0) pending.Remove(key);
+            else pending[key] = new Remainder(attempts, spent, batchSize, left);
+            point.m_materialPickPointData.m_remainderPickCount = attempts + restored;
+            logger.LogInfo($"Material point {key}: collected {taken.Length}, remaining {left.Length}");
+        }
+        catch (Exception ex) { logger.LogError(ex); }
+    }
+
+    [HarmonyPatch(typeof(ItemPickPointTimeRebirth), "Rebirth")]
+    [HarmonyPostfix]
+    private static void OnRespawn(ItemPickPointTimeRebirth __instance) => pending.Remove(__instance.id);
+
+    [HarmonyPatch(typeof(StorageData), "InitializePlayerData")]
+    [HarmonyPostfix]
+    private static void OnNewGame() => ResetPending();
+
+    [HarmonyPatch(typeof(StorageData), "ClearSaveDataForRetryNewGame")]
+    [HarmonyPostfix]
+    private static void OnRetry() => ResetPending();
+
+    private static void ResetPending()
+    {
+        rolling = gathering = null;
+        attemptsBefore = 0;
+        estimatingYield = false;
+        pending.Clear();
     }
 
     // SaveItemList copies only the first capacity entries. Merge the pickup
@@ -223,7 +293,9 @@ public sealed class Plugin : BasePlugin
     [HarmonyPostfix]
     private static void AfterRead(ItemStorageData __instance, bool __result)
     {
-        if (__result) Apply(__instance);
+        if (!__result) return;
+        ResetPending();
+        Apply(__instance);
     }
 
     [HarmonyPatch(typeof(ItemStorageData), "_RemoveMaterialOrKeyItem")]
@@ -289,22 +361,29 @@ public sealed class Plugin : BasePlugin
         public const uint Empty = uint.MaxValue;
     }
 
-    // The game rolls IDs after it checks space. Every possible outcome must fit.
-    internal static int GuaranteedRoom(Slot[] slots, uint[] ids, int cost)
+    // Each unit either fits a stack of its own ID, opens one free slot,
+    // or remains at the node. Preserve the order of both output sequences.
+    internal static (uint[] taken, uint[] left) Split(Slot[] slots, uint[] drops)
     {
-        if (cost <= 0 || ids.Length == 0) return 0;
-        int room = int.MaxValue;
-        foreach (uint id in ids)
+        int empty = 0;
+        var room = new Dictionary<uint, int>();
+        foreach (var s in slots)
         {
-            if (id == Slot.Empty) return 0;
-            int free = 0;
-            foreach (var slot in slots)
-                if (slot.Id == id && slot.Count > 0 && slot.Count < StackSize)
-                    free += StackSize - slot.Count;
-            room = Math.Min(room, free);
-            if (room < cost) return 0;
+            if (s.Id == Slot.Empty) { empty++; continue; }
+            room.TryGetValue(s.Id, out int n);
+            room[s.Id] = n + Math.Max(0, StackSize - s.Count);
         }
-        return room / cost;
+        var taken = new List<uint>();
+        var left = new List<uint>();
+        foreach (uint id in drops)
+        {
+            room.TryGetValue(id, out int free);
+            if (free == 0 && empty > 0) { empty--; free = StackSize; }
+            if (free == 0) { left.Add(id); continue; }
+            room[id] = free - 1;
+            taken.Add(id);
+        }
+        return (taken.ToArray(), left.ToArray());
     }
 
     // Never change a bundle ID into its base ID. Keep the first occurrence
