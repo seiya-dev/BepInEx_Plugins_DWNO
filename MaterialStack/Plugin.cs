@@ -85,6 +85,120 @@ public sealed class Plugin : BasePlugin
         __instance.m_panel3ItemNum = item.m_itemNum;
     }
 
+    // Only the two gathering checks may use room inside stacks. Keep the
+    // normal free-slot count for the HUD, shops and every other caller.
+    [ThreadStatic] private static uItemPickPanel gathering;
+
+    [HarmonyPatch(typeof(uItemPickPanel), "PickMaterial")]
+    [HarmonyPrefix, HarmonyPriority(Priority.First)]
+    private static void BeginPickupCheck(uItemPickPanel __instance) => gathering = __instance;
+
+    [HarmonyPatch(typeof(uItemPickPanel), "PickMaterial")]
+    [HarmonyFinalizer]
+    private static void EndPickupCheck() => gathering = null;
+
+    [HarmonyPatch(typeof(uItemPickPanel), "GetRequestItemPickCount")]
+    [HarmonyPrefix, HarmonyPriority(Priority.First)]
+    private static void BeginQuantityCheck(uItemPickPanel __instance) => gathering = __instance;
+
+    [HarmonyPatch(typeof(uItemPickPanel), "GetRequestItemPickCount")]
+    [HarmonyFinalizer]
+    private static void EndQuantityCheck() => gathering = null;
+
+    // OneHitResource repeats the request once per remaining harvest. If the
+    // optional mod is present, read its live settings without changing them.
+    private static int HarvestCost(ItemPickPointTimeRebirth point)
+    {
+        foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            var type = asm.GetType("OneHitResource.Plugin");
+            if (type == null) continue;
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Static |
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            object Setting(string name)
+            {
+                var field = type.GetField(name, flags)?.GetValue(null);
+                return field?.GetType().GetProperty("Value")?.GetValue(field);
+            }
+            if (Setting("oneHitNode") is not bool enabled) return 0;
+            if (!enabled) return 1;
+            if (Setting("resourceMultiplier") is not float multiplier ||
+                !float.IsFinite(multiplier) || multiplier < 1f || multiplier > 1000f) return 0;
+            return checked(point.remainderPickCount * (int)Math.Ceiling(multiplier));
+        }
+        return 1;
+    }
+
+    [HarmonyPatch(typeof(ItemStorageData), "GetEmptyNum", new Type[] { typeof(Storage) })]
+    [HarmonyPostfix]
+    private static void CheckStackRoom(ItemStorageData __instance, Storage __0, ref int __result)
+    {
+        if (__0 != Storage.MATERIAL || __result != 0 || gathering == null) return;
+        try
+        {
+            var point = gathering.m_targetItemPickPoint?.TryCast<ItemPickPointTimeRebirth>();
+            if (point == null || point.remainderPickCount <= 0) return;
+            var data = point.m_parameterMaterialPickPointData;
+            if (data == null) return;
+            int n = data.GetItemDataLength();
+            if (n <= 0 || n > 8) return;
+            var ids = new uint[n];
+            for (int i = 0; i < n; i++)
+            {
+                var drop = data.GetItemData(i);
+                if (drop == null) return;
+                ids[i] = drop.id;
+            }
+            int capacity = __instance.GetTypeMaxNum(Storage.MATERIAL);
+            var bag = __instance.m_itemDataListTbl[(int)Storage.MATERIAL];
+            if (capacity <= 0 || capacity > SavedSlots || bag == null || bag.Count < capacity) return;
+            var slots = new Slot[capacity];
+            for (int i = 0; i < capacity; i++)
+            {
+                var entry = bag[i];
+                if (entry == null || entry.m_itemID == Slot.Empty || entry.m_itemNum <= 0) return;
+                slots[i] = new Slot(entry.m_itemID, entry.m_itemNum);
+            }
+            __result = GuaranteedRoom(slots, ids, HarvestCost(point));
+        }
+        catch (Exception ex) { logger.LogWarning(ex); }
+    }
+
+    // SaveItemList copies only the first capacity entries. Merge the pickup
+    // buffer BEFORE that copy, otherwise the game discards its trailing items.
+    [HarmonyPatch(typeof(ItemStorageData), "SaveItemList",
+        new Type[] { typeof(Storage), typeof(Bag) },
+        new ArgumentType[] { ArgumentType.Normal, ArgumentType.Ref })]
+    [HarmonyPrefix]
+    private static bool BeforePickup(ItemStorageData __instance, Storage __0, ref Bag __1)
+    {
+        if (__0 != Storage.MATERIAL || __1 == null) return true;
+        int capacity = __instance.GetTypeMaxNum(Storage.MATERIAL);
+        if (capacity <= 0 || capacity > SavedSlots || __1.Count <= capacity) return true;
+        var input = new Slot[__1.Count];
+        for (int i = 0; i < input.Length; i++)
+        {
+            var item = __1[i];
+            if (item == null || item.m_itemNum < 0 ||
+                (item.m_itemID == Slot.Empty) != (item.m_itemNum == 0)) return true;
+            input[i] = new Slot(item.m_itemID, item.m_itemNum);
+        }
+        var packed = Pack(input, StackSize);
+        if (packed[capacity].Id != Slot.Empty)
+        {
+            logger.LogWarning("Material batch exceeds bag capacity. Keeping the original bag.");
+            return false;
+        }
+        var replacement = new Bag();
+        foreach (var slot in packed)
+        {
+            if (slot.Id == Slot.Empty) break;
+            replacement.Add(new ItemData(slot.Id, slot.Count));
+        }
+        __1 = replacement;
+        return true;
+    }
+
     // Resource nodes commit a whole list. Wait until the game has copied it.
     [HarmonyPatch(typeof(ItemStorageData), "SaveItemList",
         new Type[] { typeof(Storage), typeof(Bag) },
@@ -173,6 +287,24 @@ public sealed class Plugin : BasePlugin
     internal readonly record struct Slot(uint Id, int Count)
     {
         public const uint Empty = uint.MaxValue;
+    }
+
+    // The game rolls IDs after it checks space. Every possible outcome must fit.
+    internal static int GuaranteedRoom(Slot[] slots, uint[] ids, int cost)
+    {
+        if (cost <= 0 || ids.Length == 0) return 0;
+        int room = int.MaxValue;
+        foreach (uint id in ids)
+        {
+            if (id == Slot.Empty) return 0;
+            int free = 0;
+            foreach (var slot in slots)
+                if (slot.Id == id && slot.Count > 0 && slot.Count < StackSize)
+                    free += StackSize - slot.Count;
+            room = Math.Min(room, free);
+            if (room < cost) return 0;
+        }
+        return room / cost;
     }
 
     // Never change a bundle ID into its base ID. Keep the first occurrence
