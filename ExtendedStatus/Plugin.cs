@@ -8,7 +8,7 @@ using Object = UnityEngine.Object;
 
 namespace ExtendedStatus;
 
-[BepInPlugin("SeiyaDev.DWNO.ExtendedStatus", "ExtendedStatus", "1.0.0")]
+[BepInPlugin("SeiyaDev.DWNO.ExtendedStatus", "ExtendedStatus", "1.0.1")]
 [BepInProcess("Digimon World Next Order.exe")]
 [BepInIncompatibility("Yashajin.DWNO.ShowHiddenParameters")]
 public sealed class Plugin : BasePlugin
@@ -18,6 +18,35 @@ public sealed class Plugin : BasePlugin
     {
         logger = Log;
         Harmony.CreateAndPatchAll(typeof(Plugin));
+    }
+
+    const string TableName = "ExtendedStatusPanel";
+    // History already has the localized caption for the same actions, including Square/X.
+    const uint HistoryToggleCaption = 2688650950u;
+    static bool showTable = true;
+
+    [HarmonyPatch(typeof(uPartnerPanel), "PanelChange"), HarmonyPostfix]
+    static void StatusCaption(uPartnerPanel __instance, uPartnerPanel.State __0)
+    {
+        if (__0 != uPartnerPanel.State.Status) return;
+        var caption = __instance.m_CaptionPanel;
+        if (caption) caption.SetCaption(HistoryToggleCaption);
+    }
+
+    [HarmonyPatch(typeof(uPartnerStatusPanel), "InputCheck"), HarmonyPostfix]
+    static void ToggleTable(uPartnerStatusPanel __instance)
+    {
+        if (__instance.m_State != uPartnerStatusPanel.PartnerStatusState.Nomal ||
+            !PadManager.IsTrigger(PadManager.BUTTON.bSquare)) return;
+
+        var status = __instance.m_Status;
+        if (!status) return;
+        var table = status.transform.Find("Base/Image/" + TableName);
+        if (!table) return;
+        showTable = !showTable;
+        table.gameObject.SetActive(showTable);
+        // Match History's Description Display On/Off sounds.
+        CriSoundManager.PlayCommonSe(showTable ? "S_001" : "S_002");
     }
 
     // Labels follow the current game language on every status refresh.
@@ -125,7 +154,8 @@ public sealed class Plugin : BasePlugin
                 value.raycastTarget = false;
             }
 
-            var panel = Copy(frame, frame.transform.parent, "ExtendedStatusPanel");
+            var panel = Copy(frame, frame.transform.parent, TableName);
+            panel.gameObject.SetActive(showTable);
             panel.raycastTarget = false;
             panel.rectTransform.anchoredPosition = new Vector2(923, -364);
             panel.rectTransform.sizeDelta = new Vector2(1000, 312);
