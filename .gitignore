@@ -1,2 +1,5 @@
+_ReleaseBuild
 Backups
 *.dll
+*.cfg
+.env
