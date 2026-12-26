@@ -1,3 +1,5 @@
+using UnityEngine;
+using UnityEngine.UI;
 using BepInEx;
 using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
@@ -13,7 +15,7 @@ public class Plugin : BasePlugin
 {
     internal const string GUID = "SeiyaDev.DWNO.BigStats";
     internal const string PluginName = "BigStats";
-    internal const string PluginVersion = "1.1.1";
+    internal const string PluginVersion = "1.2.0";
 
     private const int OriginalHpMpCap = 99_999;
     private const int OriginalStatCap = 9_999;
@@ -161,7 +163,145 @@ public class Plugin : BasePlugin
     {
         // Plugin startup logic
         Log.LogInfo($"Plugin {GUID} is loaded!");
+        try
+        {
+            Il2CppInterop.Runtime.Injection.ClassInjector.RegisterTypeInIl2Cpp<DigitBackground>();
+            digitEffectReady = true;
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning("Care and battle backgrounds unavailable: " + ex.Message);
+        }
         Harmony.CreateAndPatchAll(typeof(Plugin));
+    }
+
+    // Each extra digit adds 12 UI units. Keep the edges nearest the slash fixed.
+    private static bool digitEffectReady;
+    private const float DigitWidth = 12f;
+
+    private static Image FindImage(Transform parent, string path)
+    {
+        var child = parent.Find(path);
+        return child ? child.GetComponent<Image>() : null;
+    }
+
+    private static void ExtendBackground(Image image, Sprite sprite, bool growRight)
+    {
+        if (!image || !sprite || image.sprite == sprite) return;
+        var rect = image.rectTransform;
+        float extra = sprite.rect.width - rect.sizeDelta.x;
+        if (Math.Abs(extra - DigitWidth) > 0.1f) return;
+        image.sprite = sprite;
+        rect.sizeDelta = new Vector2(sprite.rect.width, rect.sizeDelta.y);
+        var pos = rect.anchoredPosition;
+        pos.x += extra * (growRight ? rect.pivot.x : rect.pivot.x - 1f);
+        rect.anchoredPosition = pos;
+    }
+
+    [HarmonyPatch(typeof(uPartnerStatusPanelStatus), "SetStatus")]
+    [HarmonyPostfix]
+    private static void FitPartnerStatus(uPartnerStatusPanelStatus __instance)
+    {
+        var images = __instance.transform.Find("Base/Image");
+        if (!images) return;
+        var age = FindImage(images, "Age_Base");
+        var hp = FindImage(images, "HP_Current_Base");
+        if (!age || !age.sprite || !hp || !hp.sprite) return;
+
+        // Reuse the five-digit sprite before switching HP and MP to the age sprite.
+        if (hp.sprite != age.sprite)
+            for (int i = 1; i <= 4; i++)
+                ExtendBackground(FindImage(images, "Number_Base_" + i), hp.sprite, false);
+
+        ExtendBackground(hp, age.sprite, false);
+        ExtendBackground(FindImage(images, "HP_Max_Base"), age.sprite, true);
+        ExtendBackground(FindImage(images, "MP_Current_Base"), age.sprite, false);
+        ExtendBackground(FindImage(images, "MP_Max_Base"), age.sprite, true);
+    }
+
+    [HarmonyPatch(typeof(uCarePanel), "enablePanel")]
+    [HarmonyPostfix]
+    private static void FitCare(uCarePanel __instance, bool __0)
+    {
+        if (!digitEffectReady || !__0 || __instance.m_hpmpPanel == null) return;
+        foreach (var panel in __instance.m_hpmpPanel)
+        {
+            if (!panel) continue;
+            foreach (string row in new[] { "HP", "MP" })
+            {
+                var parent = panel.transform.Find(row);
+                if (!parent) continue;
+                var current = FindImage(parent, "Base1");
+                var maximum = FindImage(parent, "Base2");
+                if (!current || !maximum) continue;
+
+                // Move each value and its background together. Use fixed targets
+                // so reopening Care never accumulates offsets.
+                SetCareX(parent.Find("Mark"), -80f);
+                SetCareX(parent.Find("slash"), 21f);
+                SetCareX(current.transform, 19f);
+                SetCareX(parent.Find(row + "_Value_Current"), -21.7f);
+                SetCareX(maximum.transform, 94f);
+                SetCareX(parent.Find(row + "_Value_Max"), 60.5f);
+                AttachDigits(current);
+                AttachDigits(maximum);
+            }
+        }
+    }
+
+    private static void SetCareX(Transform field, float x)
+    {
+        if (!field) return;
+        var rect = field.GetComponent<RectTransform>();
+        if (!rect) return;
+        var pos = rect.anchoredPosition;
+        pos.x = x;
+        rect.anchoredPosition = pos;
+    }
+
+    private static void AttachDigits(Image image)
+    {
+        if (!image || image.GetComponent<DigitBackground>()) return;
+        image.gameObject.AddComponent<DigitBackground>();
+        image.SetVerticesDirty();
+    }
+
+    [HarmonyPatch(typeof(uBattlePanelDigimon), "enablePanel")]
+    [HarmonyPostfix]
+    private static void FitBattle(uBattlePanelDigimon __instance, bool __0)
+    {
+        if (!digitEffectReady || !__0) return;
+        var panel = FindImage(__instance.transform, "Panel");
+        if (!panel) return;
+        AttachDigits(panel);
+        foreach (string path in new[] { "HP/HP_Value", "MP/MP_Value" })
+        {
+            var field = __instance.transform.Find(path);
+            if (!field) continue;
+            var rect = field.GetComponent<RectTransform>();
+            var scale = rect.localScale;
+            const float width = 5f / 6f;
+            if (Math.Abs(scale.x - 1f) > 0.001f) continue;
+            var pos = rect.anchoredPosition;
+            pos.x += (1f - width) * rect.rect.width * (1f - rect.pivot.x);
+            rect.anchoredPosition = pos;
+            scale.x = width;
+            rect.localScale = scale;
+        }
+    }
+
+
+    private static readonly string[] ResultFields = { "HP", "MP", "Attack", "Defense", "Wisdom", "Speed" };
+
+    [HarmonyPatch(typeof(uResultPanelDigimon), "enablePanel")]
+    [HarmonyPostfix]
+    private static void FitBattleResults(uResultPanelDigimon __instance, bool __0)
+    {
+        if (!digitEffectReady || !__0) return;
+        var backgrounds = __instance.transform.Find("Value_Base");
+        if (!backgrounds) return;
+        foreach (var field in ResultFields)
+            AttachDigits(FindImage(backgrounds, field));
     }
 
     [HarmonyPatch(typeof(uResultPanelDigimonBase), "SetRiseData")]
@@ -354,5 +494,83 @@ public class Plugin : BasePlugin
     {
         __instance.m_rapidity = AddCapped(__instance.m_rapidity, value, StatCap);
         return false;
+    }
+}
+
+// Modify only the original Image. Visibility, fades and lifetime stay with the game.
+public sealed class DigitBackground : BaseMeshEffect
+{
+    public DigitBackground(IntPtr pointer) : base(pointer) { }
+
+    public override void ModifyMesh(VertexHelper mesh)
+    {
+        if (!isActiveAndEnabled || mesh == null || mesh.currentVertCount != 4) return;
+        UIVertex lo = default, hi = default;
+        mesh.PopulateUIVertex(ref lo, 0);
+        mesh.PopulateUIVertex(ref hi, 2);
+        if (hi.position.x <= lo.position.x || hi.position.y <= lo.position.y) return;
+
+        var rect = GetComponent<RectTransform>().rect;
+        var x = rect.xMin;
+        var y = rect.yMin;
+        var right = hi.position.x;
+        var left = lo.position.x;
+        var top = hi.position.y;
+        var bottom = lo.position.y;
+
+        UIVertex Point(float px, float py, float sample)
+        {
+            var v = lo;
+            v.position = new Vector3(px, py, lo.position.z);
+            var uv = v.uv0;
+            uv.x = lo.uv0.x + (hi.uv0.x - lo.uv0.x) * (sample - left) / (right - left);
+            uv.y = lo.uv0.y + (hi.uv0.y - lo.uv0.y) * (py - bottom) / (top - bottom);
+            v.uv0 = uv;
+            return v;
+        }
+
+        void Quad(float x0, float x1, float y0, float y1, float u0, float u1)
+        {
+            int n = mesh.currentVertCount;
+            mesh.AddVert(Point(x0, y0, u0));
+            mesh.AddVert(Point(x0, y1, u0));
+            mesh.AddVert(Point(x1, y1, u1));
+            mesh.AddVert(Point(x1, y0, u1));
+            mesh.AddTriangle(n, n + 1, n + 2);
+            mesh.AddTriangle(n + 2, n + 3, n);
+        }
+
+        if (rect.width == 72f && rect.height == 32f)
+        {
+            // Care: repeat the middle digit, expanding away from the slash.
+            float dx = gameObject.name == "Base1" ? -12f : 0f;
+            float mid = x + 42f + dx;
+            mesh.Clear();
+            Quad(left + dx, mid, bottom, top, left, x + 42f);
+            Quad(mid, right + dx + 12f, bottom, top, x + 30f, right);
+        }
+        else if (rect.height == 36f && (rect.width == 88f || rect.width == 72f))
+        {
+            // Battle results: repeat one 15-unit cell, preserving the right edge.
+            const float pitch = 15f;
+            float seam = x + 36f;
+            mesh.Clear();
+            Quad(left - pitch, seam, bottom, top, left, seam + pitch);
+            Quad(seam, right, bottom, top, seam, right);
+        }
+        else if (rect.width == 236f && rect.height == 100f)
+        {
+            // Battle: only the two number rows in the localized panel atlas.
+            float a = x + 120f, b = x + 195f, mid = (a + b) / 2f;
+            float low = y + 20f, high = y + 60f;
+            if (left >= a || right <= b || bottom >= low || top <= high) return;
+            mesh.Clear();
+            Quad(left, right, bottom, low, left, right);
+            Quad(left, a, low, high, left, a);
+            Quad(a, mid, low, high, a, a + 45f);
+            Quad(mid, b, low, high, b - 45f, b);
+            Quad(b, right, low, high, b, right);
+            Quad(left, right, high, top, left, right);
+        }
     }
 }

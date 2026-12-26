@@ -7,6 +7,7 @@ Personal BepInEx plugins for Digimon World: Next Order
 | Plugin | Description |
 | --- | --- |
 | [BigStats](BigStats/) | Raises the HP and MP caps to 999,999 and the STR, STA, WIS and SPD caps to 99,999. |
+| [CriWareFix](CriWareFix/) | Prevents two Unity startup warnings caused by invalid DontDestroyOnLoad calls on CRIWARE child objects. |
 | [EvolutionDelay](EvolutionDelay/) | Adds a one-hour in-game cooldown between automatic digivolutions for each partner. |
 | [FootPrintFix](FootPrintFix/) | Skips invalid footprint effects that cause array index errors during movement. |
 | [InstantConstruction](InstantConstruction/) | Finishes town building upgrades immediately. |
@@ -40,4 +41,4 @@ Run the following command from the repository root.
 pwsh -File ./Build.ps1
 ```
 
-The script creates a local `_ReleaseBuild` folder in the repository root and writes all plugin DLLs there. Git ignores this folder. Each filename includes the project version, for example `BigStats-1.1.1.dll`. The build leaves installed plugins unchanged.
+The script creates a local `_ReleaseBuild` folder in the repository root and writes all plugin DLLs there. Git ignores this folder. Each filename includes the project version, for example `BigStats-1.0.0.dll`. The build leaves installed plugins unchanged.
