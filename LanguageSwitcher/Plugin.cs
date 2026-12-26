@@ -14,7 +14,7 @@ using UnityEngine.UI;
 
 namespace LanguageSwitcher;
 
-[BepInPlugin(Id, "LanguageSwitcher", "1.0.0")]
+[BepInPlugin(Id, "LanguageSwitcher", "1.0.1")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed class Plugin : BasePlugin
 {
@@ -29,20 +29,20 @@ public sealed class Plugin : BasePlugin
 
     // Each selection loads its own locale before Draw. These are the native
     // self-name keys in lang_common, indexed by the game's language code.
-    static readonly Dictionary<int, (uint Key, string Label, string Hint)> Labels = new()
+    static readonly Dictionary<int, (uint Key, string Label)> Labels = new()
     {
-        [10] = (1257993295, "Text Language", "Change text language."),
-        [22] = (4265995129, "表示言語", "表示言語を変更します。"),
-        [14] = (3072630501, "Langue du texte", "Changer la langue du texte."),
-        [15] = (315879527, "Textsprache", "Textsprache ändern."),
-        [21] = (2394094715, "Lingua del testo", "Cambia la lingua del testo."),
-        [34] = (3004602705, "Idioma del texto", "Cambia el idioma del texto."),
-        [42] = (0, "Idioma del texto", "Cambia el idioma del texto."),
-        [28] = (3060161075, "Idioma do texto", "Altera o idioma do texto."),
-        [23] = (549426691, "텍스트 언어", "텍스트 언어를 변경합니다."),
-        [41] = (1105900815, "顯示語言", "變更顯示語言。")
+        [10] = (1257993295, "Text Language"),
+        [22] = (4265995129, "表示言語"),
+        [14] = (3072630501, "Langue du texte"),
+        [15] = (315879527, "Textsprache"),
+        [21] = (2394094715, "Lingua del testo"),
+        [34] = (3004602705, "Idioma del texto"),
+        [42] = (0, "Idioma del texto"),
+        [28] = (3060161075, "Idioma do texto"),
+        [23] = (549426691, "텍스트 언어"),
+        [41] = (1105900815, "顯示語言")
     };
-    static (uint Key, string Label, string Hint) ActiveLabels =>
+    static (uint Key, string Label) ActiveLabels =>
         Labels.TryGetValue((int)Language.systemLaungage, out var labels) ? labels : Labels[10];
 
     static string DisplayName()
@@ -68,7 +68,7 @@ public sealed class Plugin : BasePlugin
         var path = Path.Combine(Paths.ConfigPath, "LanguageSwitcher.cfg");
         var old = Path.Combine(Paths.ConfigPath, Id + ".cfg");
         if (!File.Exists(path) && File.Exists(old)) File.Move(old, path);
-        var config = new ConfigFile(path, false, new BepInPlugin(Id, "LanguageSwitcher", "1.0.0"));
+        var config = new ConfigFile(path, false, new BepInPlugin(Id, "LanguageSwitcher", "1.0.1"));
         preference = config.Bind("Interface", "TextLanguage", "Steam",
             "Text language selected in Options. Steam follows the client.");
         int index = Array.FindIndex(Languages, l => l.Name == preference.Value);
@@ -134,9 +134,9 @@ public sealed class Plugin : BasePlugin
         item.m_cameraType.text = DisplayName();
         AutoFit(title.GetComponent<TextLocalize>());
         AutoFit(item.m_cameraType.GetComponent<TextLocalize>());
-        if (item.m_command != null && item.m_command.m_KeyCursorController != null &&
+        if (item.m_caption && item.m_command != null && item.m_command.m_KeyCursorController != null &&
             item.m_command.m_KeyCursorController.GetDataIndex() == item.m_IndexId)
-            Caption(item, true);
+            item.m_caption.ChangeCaption(item.captionKind);
     }
 
     // Respect each prefab's own sizing policy. TextShrink compares the
@@ -192,14 +192,6 @@ public sealed class Plugin : BasePlugin
         pending = job;
         try { job.Open(); }
         catch (Exception ex) { job.Fail(ex); }
-    }
-
-    [HarmonyPatch(typeof(uOptionPanelItemBase), "set_Select")]
-    [HarmonyPostfix]
-    static void Caption(uOptionPanelItemBase __instance, bool __0)
-    {
-        if (__0 && IsRow(__instance) && __instance.m_caption && __instance.m_caption.m_Caption)
-            __instance.m_caption.m_Caption.text = ActiveLabels.Hint;
     }
 
     // Japanese prefabs use their embedded fonts. The native Awake removes
