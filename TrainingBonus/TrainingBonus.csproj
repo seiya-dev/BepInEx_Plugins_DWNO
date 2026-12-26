@@ -20,5 +20,3 @@
     <PackageReference Include="BepInEx.PluginInfoProps" Version="2.*" />
   </ItemGroup>
 </Project>
-
-
