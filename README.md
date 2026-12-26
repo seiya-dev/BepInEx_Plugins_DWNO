@@ -7,8 +7,9 @@ Personal BepInEx plugins for Digimon World: Next Order
 | Plugin | Description |
 | --- | --- |
 | [BigStats](BigStats/) | Raises the HP and MP caps to 999,999 and the STR, STA, WIS and SPD caps to 99,999. |
-| [CriWareFix](CriWareFix/) | Prevents two Unity startup warnings caused by invalid DontDestroyOnLoad calls on CRIWARE child objects. |
+| [CriWareFix](CriWareFix/) | Prevents Unity warnings caused by invalid DontDestroyOnLoad calls on child objects. |
 | [EvolutionDelay](EvolutionDelay/) | Adds a one-hour in-game cooldown between automatic digivolutions for each partner. |
+| [ExtendedStatus](ExtendedStatus/) | Shows hidden stats, bonuses, remaining lifespan, and time until the minimum digivolution age on the Partner Status screen. |
 | [FootPrintFix](FootPrintFix/) | Skips invalid footprint effects that cause array index errors during movement. |
 | [InstantConstruction](InstantConstruction/) | Finishes town building upgrades immediately. |
 | [LanguageSwitcher](LanguageSwitcher/) | Adds a Text Language option to System Settings so you can switch the interface language without restarting. |
