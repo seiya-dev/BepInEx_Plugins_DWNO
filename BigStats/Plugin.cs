@@ -166,26 +166,35 @@ public class Plugin : BasePlugin
 
     [HarmonyPatch(typeof(uResultPanelDigimonBase), "SetRiseData")]
     [HarmonyPostfix]
-    public static void SetRiseData_Postfix(int hpRiseValue,
-        int mpRiseValue,
-        int forcefulnessRiseValue,
-        int robustnessRiseValue,
-        int clevernessRiseValue,
-        int rapidityRiseValue,
-        int fatigueRiseValue,
-        uResultPanelDigimonBase __instance)
+    public static void SetRiseData_Postfix(uResultPanelDigimonBase __instance)
     {
-        __instance.m_riseValues[0] = hpRiseValue;
-        __instance.m_riseValues[1] = mpRiseValue;
-        __instance.m_riseValues[2] = forcefulnessRiseValue;
-        __instance.m_riseValues[3] = robustnessRiseValue;
-        __instance.m_riseValues[4] = clevernessRiseValue;
-        __instance.m_riseValues[5] = rapidityRiseValue;
-        __instance.m_riseValues[6] = fatigueRiseValue;
+        var before = __instance.m_defaultValues;
+        var rise = __instance.m_riseValues;
+        var stats = __instance.m_partnerCtrl?.m_data?.m_partnerData?.m_commonData;
+        if (stats == null || before == null || before.Length < 6 ||
+            rise == null || rise.Length < 6) return;
 
-        for (int i = 0; i < __instance.m_riseTexts.Length; i++)
+        // SetRiseData clips the UI at the original limits but applies the
+        // full reward to PartnerData. Only repair those clipped entries.
+        var texts = __instance.m_riseTexts;
+        for (int i = 0; i < 6; i++)
         {
-            __instance.m_riseTexts[i].text = "+" + __instance.m_riseValues[i].ToString();
+            int oldCap = i < 2 ? OriginalHpMpCap : OriginalStatCap;
+            if ((long)before[i] + rise[i] != oldCap) continue;
+
+            int current = i switch
+            {
+                0 => stats.m_hpMax,
+                1 => stats.m_mpMax,
+                2 => stats.m_forcefulness,
+                3 => stats.m_robustness,
+                4 => stats.m_cleverness,
+                _ => stats.m_rapidity
+            };
+            if (current <= oldCap) continue;
+            rise[i] = current - before[i];
+            if (texts != null && i < texts.Length && texts[i])
+                texts[i].text = rise[i].ToString("+0;-0;+0");
         }
     }
 
