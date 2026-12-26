@@ -8,6 +8,7 @@ Personal BepInEx plugins for Digimon World: Next Order
 | --- | --- |
 | [BigStats](BigStats/) | Raises the HP and MP caps to 999,999 and the STR, STA, WIS and SPD caps to 99,999. |
 | [EvolutionDelay](EvolutionDelay/) | Adds a one-hour in-game cooldown between automatic digivolutions for each partner. |
+| [FootPrintFix](FootPrintFix/) | Skips invalid footprint effects that cause array index errors during movement. |
 | [InstantConstruction](InstantConstruction/) | Finishes town building upgrades immediately. |
 | [LanguageSwitcher](LanguageSwitcher/) | Adds a Text Language option to System Settings so you can switch the interface language without restarting. |
 | [MaterialStack](MaterialStack/) | Stacks up to 999 identical materials per slot in the material bag. |
