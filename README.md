@@ -21,6 +21,7 @@ Personal BepInEx plugins for Digimon World: Next Order
 | [SleepSave](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/SleepSave-1.0.0.dll) | Adds Sleep + Save to the Care and Camp menus. A successful sleep saves the game to a separate fourth slot. |
 | [TrainingBonus](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/TrainingBonus-1.0.0.dll) | Makes every slot on the training roulette a winning slot. |
 | [TrainingGearExp](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/TrainingGearExp-1.0.0.dll) | Replaces training equipment progress bars with current and required EXP. Shows MAX at the highest level. |
+| [UnifiedInventory](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/UnifiedInventory-1.0.0.dll) | Shows Normal, Ingredient and Digivolution together in Items. Keeps separate Ingredient, Material and Valuable tabs. |
 
 ## Installation
 
