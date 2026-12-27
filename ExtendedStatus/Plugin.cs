@@ -8,7 +8,7 @@ using Object = UnityEngine.Object;
 
 namespace ExtendedStatus;
 
-[BepInPlugin("SeiyaDev.DWNO.ExtendedStatus", "ExtendedStatus", "1.0.2")]
+[BepInPlugin("SeiyaDev.DWNO.ExtendedStatus", "ExtendedStatus", "1.0.3")]
 [BepInProcess("Digimon World Next Order.exe")]
 [BepInIncompatibility("Yashajin.DWNO.ShowHiddenParameters")]
 public sealed class Plugin : BasePlugin
@@ -52,7 +52,7 @@ public sealed class Plugin : BasePlugin
     // Labels follow the current game language on every status refresh.
     static string[] FallbackLabels(int language) => language switch
     {
-        22 => new[] { "勝利数", "育成ミス", "誕生から", "残り寿命", "進化年齢まで", "Bonus", "食事", "日", "素質" },
+        22 => new[] { "勝利数", "育成ミス", "誕生から", "残り寿命", "進化年齢まで", "ボーナス", "食事", "日", "素質" },
         14 => new[] { "Victoires", "EE", "Temps vécu", "Vie restante", "Âge évol. dans", "Bonus", "Repas", "j", "Potentiel" },
         15 => new[] { "Siege", "TV", "Lebenszeit", "Restzeit", "Bis Evo-Alter", "Bonus", "Essen", "T", "Potenzial" },
         21 => new[] { "Vittorie", "AF", "Età esatta", "Vita residua", "Età evo. tra", "Bonus", "Cibo", "g", "Potenziale" },
@@ -79,7 +79,8 @@ public sealed class Plugin : BasePlugin
         labels[1] = Localized(3853522995, labels[1]);
         if (language is 22 or 23 or 41)
             labels[3] = Localized(1161907960, labels[3]);
-        labels[5] = Localized(4284048867u, labels[5]);
+        // The Japanese table also spells this heading in English.
+        if (language != 22) labels[5] = Localized(4284048867u, labels[5]);
         return labels;
     }
 
@@ -174,43 +175,98 @@ public sealed class Plugin : BasePlugin
                 Localized(2678514472, "WIS"), Localized(2678514473, "SPD")
             };
             var cyan = new Color(.45f, .94f, 1f, 1f);
-            void Cell(string key, string text, float x, float y, float width, bool right)
+            const float statCenter = 473f;
+            void Cell(string key, string text, float x, float y, float width, bool right, bool center = false, float maxHeight = 29f, float maxScale = 1.12f)
             {
                 // Clone the plain numeric Text to avoid automatic TextLocalize rewrites.
                 var cell = Copy(number, panel.transform, key);
                 var r = cell.rectTransform;
                 r.anchorMin = r.anchorMax = new Vector2(0, 1);
-                r.pivot = new Vector2(right ? 1f : 0f, .5f);
+                r.pivot = new Vector2(center ? .5f : right ? 1f : 0f, .5f);
                 r.localScale = Vector3.one;
                 r.sizeDelta = new Vector2(width, 36);
                 r.anchoredPosition = new Vector2(right ? x + width : x, -y);
                 cell.font = title.font;
                 cell.fontSize = 26;
-                cell.alignment = right ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
+                cell.alignment = center ? TextAnchor.MiddleCenter : right ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
                 cell.resizeTextForBestFit = false;
                 cell.horizontalOverflow = HorizontalWrapMode.Overflow;
                 cell.verticalOverflow = VerticalWrapMode.Overflow;
                 cell.raycastTarget = false;
                 cell.color = right ? Color.white : cyan;
                 cell.text = text;
-                // The game's bitmap fonts do not support Unity Best Fit.
-                float naturalWidth = cell.preferredWidth;
-                if (naturalWidth > width)
-                    r.localScale = new Vector3(width / naturalWidth, 1, 1);
+                if (string.IsNullOrEmpty(text)) return;
+
+                // Measure the actual glyph quads. Bitmap fonts ignore Unity Best Fit.
+                float widthFit = Mathf.Min(maxScale, width / Mathf.Max(1f, cell.preferredWidth));
+                r.localScale = new Vector3(widthFit, 1, 1);
+                var generator = cell.cachedTextGeneratorForLayout;
+                if (!generator.Populate(text, cell.GetGenerationSettings(r.rect.size))) return;
+                var verts = generator.GetVerticesArray();
+                if (verts == null) return;
+                float low = float.PositiveInfinity, high = float.NegativeInfinity;
+                for (int v = 0; v + 3 < verts.Length; v += 4)
+                {
+                    float top = verts[v].position.y, bottom = verts[v + 2].position.y;
+                    if (top == bottom) continue;
+                    low = Mathf.Min(low, Mathf.Min(top, bottom));
+                    high = Mathf.Max(high, Mathf.Max(top, bottom));
+                }
+                if (high <= low) return;
+                float units = cell.pixelsPerUnit;
+                if (units <= 0f) return;
+                float scale = Mathf.Min(maxScale, maxHeight * units / (high - low));
+                r.localScale = new Vector3(Mathf.Min(widthFit, scale), scale, 1);
+                // Keep all text centered on the same baseline as the native icons.
+                var pos = r.anchoredPosition;
+                pos.y = -y - 15f - (high + low) * .5f * scale / units;
+                r.anchoredPosition = pos;
             }
+            bool StatIcon(int index, int y)
+            {
+                string key = "StatIcon" + index;
+                var source = root.Find(index == 0 ? "Base/Image/HP_Mark" : "Base/Image/MP_Mark")?.GetComponent<Image>();
+                var sprite = source ? source.overrideSprite ?? source.sprite : null;
+                if (!sprite)
+                {
+                    var previous = panel.transform.Find(key);
+                    if (previous) previous.gameObject.SetActive(false);
+                    return false;
+                }
+
+                // Reuse a plain Image with the game's localized HP or MP sprite.
+                var image = Copy(digits, panel.transform, key);
+                image.type = Image.Type.Simple;
+                image.overrideSprite = null;
+                image.sprite = sprite;
+                image.color = Color.white;
+                image.preserveAspect = true;
+                image.raycastTarget = false;
+                var r = image.rectTransform;
+                r.anchorMin = r.anchorMax = new Vector2(0, 1);
+                r.pivot = new Vector2(.5f, .5f);
+                r.localScale = Vector3.one;
+                r.sizeDelta = new Vector2(60, 39);
+                // Match the visible center of the bitmap text in the same row.
+                r.anchoredPosition = new Vector2(statCenter, -y - 15);
+                image.gameObject.SetActive(true);
+                return true;
+            }
+
             Cell("Diathesis", labels[8], 529, 45, 128, true);
             Cell("Bonus", labels[5], 662, 45, 133, true);
             Cell("Food", labels[6], 800, 45, 133, true);
             for (int i = 0; i < details.Length; i++)
             {
                 int y = 51 + i * 45;
-                Cell("Label" + i, labels[i], 63, y, 182, false);
-                Cell("Value" + i, details[i], 249, y, 161, true);
+                Cell("Label" + i, labels[i], 63, y, 170, false, maxHeight: 36f, maxScale: 1f);
+                Cell("Value" + i, details[i], 249, y, 161, true, maxHeight: 36f, maxScale: 1f);
             }
             for (int i = 0; i < stats.Length; i++)
             {
                 int y = 77 + 32 * i;
-                Cell("Stat" + i, stats[i], 443, y, 86, false);
+                bool useIcon = i < 2 && StatIcon(i, y);
+                Cell("Stat" + i, useIcon ? "" : stats[i], statCenter, y, 76, false, center: true);
                 Cell("Inherited" + i, diathesis[i].ToString(), 529, y, 128, true);
                 Cell("Bonus" + i, bonuses[i].ToString(), 662, y, 133, true);
                 Cell("Meal" + i, meals[i].ToString(), 800, y, 133, true);

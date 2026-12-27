@@ -9,7 +9,7 @@ Personal BepInEx plugins for Digimon World: Next Order
 | [BigStats](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/BigStats-1.2.0.dll) | Raises the HP and MP caps to 999,999 and the STR, STA, WIS and SPD caps to 99,999. |
 | [CriWareFix](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/CriWareFix-1.0.1.dll) | Prevents Unity warnings caused by invalid DontDestroyOnLoad calls on child objects. |
 | [EvolutionDelay](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/EvolutionDelay-1.0.0.dll) | Adds a one-hour in-game cooldown between automatic digivolutions for each partner. |
-| [ExtendedStatus](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/ExtendedStatus-1.0.2.dll) | Shows hidden stats, bonuses, remaining lifespan, and time until the minimum digivolution age on the Partner Status screen. |
+| [ExtendedStatus](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/ExtendedStatus-1.0.3.dll) | Shows hidden stats, bonuses, remaining lifespan, and time until the minimum digivolution age on the Partner Status screen. |
 | [FootPrintFix](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/FootPrintFix-1.0.0.dll) | Skips invalid footprint effects that cause array index errors during movement. |
 | [InstantConstruction](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/InstantConstruction-1.0.0.dll) | Finishes town building upgrades immediately. |
 | [LanguageSwitcher](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/LanguageSwitcher-1.0.2.dll) | Adds a Text Language option to System Settings so you can switch the interface language without restarting. |
