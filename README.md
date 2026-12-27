@@ -7,6 +7,7 @@ Personal BepInEx plugins for Digimon World: Next Order
 | Plugin | Description |
 | --- | --- |
 | [BigStats](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/BigStats-1.2.0.dll) | Raises the HP and MP caps to 999,999 and the STR, STA, WIS and SPD caps to 99,999. |
+| [ControllerIcons](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/ControllerIcons-1.0.0.dll) | Changes controller prompts without remapping buttons. Set Icons to playstation (default), switch or xbox in BepInEx/config/ControllerIcons.cfg and restart the game. |
 | [CriWareFix](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/CriWareFix-1.0.1.dll) | Prevents Unity warnings caused by invalid DontDestroyOnLoad calls on child objects. |
 | [EvolutionDelay](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/EvolutionDelay-1.0.0.dll) | Adds a one-hour in-game cooldown between automatic digivolutions for each partner. |
 | [ExtendedStatus](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/ExtendedStatus-1.0.3.dll) | Shows hidden stats, bonuses, remaining lifespan, and time until the minimum digivolution age on the Partner Status screen. |
