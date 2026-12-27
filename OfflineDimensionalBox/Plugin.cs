@@ -14,7 +14,7 @@ using Command = uIjigenBoxPanelTop2dCommand.Command;
 
 namespace OfflineDimensionalBox;
 
-[BepInPlugin(Id, "OfflineDimensionalBox", "1.0.4")]
+[BepInPlugin(Id, "OfflineDimensionalBox", "1.0.5")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed class Plugin : BasePlugin
 {
@@ -129,6 +129,25 @@ public sealed class Plugin : BasePlugin
         return false;
     }
 
+    // Error marks the command complete. Let the game's Update advance it to Failed.
+    static void FailPendingOwnRank(Panel panel)
+    {
+        try
+        {
+            var rank = panel.Function?.SteamRanking;
+            if (rank == null || rank.m_currState != SteamRankingData.State.CommandWait ||
+                rank.m_reserveCommand != SteamRankingData.Command.OwnRankGet || rank.m_isCommandEnd)
+                return;
+
+            rank.Error();
+            log.LogInfo("Reported the timed-out own-rank request to SteamRankingData.Error().");
+        }
+        catch (Exception ex)
+        {
+            log.LogWarning("Could not end the own-rank request. " + ex.Message);
+        }
+    }
+
     // A busy Steam request can reject the next open immediately, skipping
     // the wait state. Never intercept a close from a menu, prompt or battle.
     static bool RejectedOnOpen(State from, State to) =>
@@ -153,7 +172,10 @@ public sealed class Plugin : BasePlugin
             if (RejectedOnOpen(__state, state))
                 log.LogWarning($"Dimensional Box request failed in {__state}. Opening offline.");
             else if (TimedOut(__instance.Pointer, state, Environment.TickCount64))
+            {
                 log.LogWarning($"Dimensional Box timed out in {state} after {timeoutSeconds}s. Opening offline.");
+                if (state == State.Open_RankingGetWait) FailPendingOwnRank(__instance);
+            }
             else
                 return;
 
