@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using BepInEx.Configuration;
 using System.Runtime.InteropServices;
 using BepInEx;
 using BepInEx.Logging;
@@ -12,7 +14,7 @@ using Command = uIjigenBoxPanelTop2dCommand.Command;
 
 namespace OfflineDimensionalBox;
 
-[BepInPlugin(Id, "OfflineDimensionalBox", "1.0.2")]
+[BepInPlugin(Id, "OfflineDimensionalBox", "1.0.4")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed class Plugin : BasePlugin
 {
@@ -24,11 +26,25 @@ public sealed class Plugin : BasePlugin
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     static extern IntPtr GetCommandLineW();
-    static readonly GameObject[] hidden = new GameObject[3];
+    const int HiddenCommandCount = 3;
+    static readonly GameObject[] hidden = new GameObject[HiddenCommandCount * 2];
 
     public override void Load()
     {
         log = Log;
+        try
+        {
+            var file = new ConfigFile(Path.Combine(Paths.ConfigPath, "OfflineDimensionalBox.cfg"), false);
+            int seconds = file.Bind("Network", "TimeoutSeconds", DefaultTimeoutSeconds,
+                "Seconds to wait per connection step before opening offline. Use a positive integer and restart the game.").Value;
+            if (seconds > 0) timeoutSeconds = seconds;
+            else log.LogWarning($"Invalid TimeoutSeconds. Using {DefaultTimeoutSeconds} seconds.");
+            file.Save();
+        }
+        catch (Exception ex)
+        {
+            log.LogWarning($"Could not load or save OfflineDimensionalBox.cfg. Using {timeoutSeconds} seconds. " + ex.Message);
+        }
         // The embedded .NET host may not forward the game's launch arguments.
         string args = Marshal.PtrToStringUni(GetCommandLineW()) ?? "";
         testOffline = Array.Exists(args.Split(' '), arg =>
@@ -61,9 +77,35 @@ public sealed class Plugin : BasePlugin
         }
     }
 
+    // Only watch initial network requests. Never time out prompts, asset loading,
+    // battle sign-ins or an explicit ranking request from the top menu.
+    const int DefaultTimeoutSeconds = 10;
+    static int timeoutSeconds = DefaultTimeoutSeconds;
+    static IntPtr waitingPanel;
+    static State waitingState;
+    static long waitingSince;
+
+    static bool TimedOut(IntPtr panel, State state, long now)
+    {
+        if (state is not (State.Open_SignInWait or State.Open_UserProfileGetWait
+            or State.Open_TusDataDownloadWait or State.Open_RankingGetWait))
+        {
+            if (waitingPanel == panel) waitingPanel = IntPtr.Zero;
+            return false;
+        }
+        if (waitingPanel != panel || waitingState != state)
+        {
+            waitingPanel = panel;
+            waitingState = state;
+            waitingSince = now;
+            return false;
+        }
+        return now - waitingSince >= timeoutSeconds * 1000L;
+    }
+
     static void Restore()
     {
-        offlinePanel = offlineMenu = IntPtr.Zero;
+        waitingPanel = offlinePanel = offlineMenu = IntPtr.Zero;
         opening = false;
         for (int i = 0; i < hidden.Length; i++)
         {
@@ -87,18 +129,50 @@ public sealed class Plugin : BasePlugin
         return false;
     }
 
-    [HarmonyPatch(typeof(Panel), "Update"), HarmonyPostfix]
-    static void AfterUpdate(Panel __instance)
+    // A busy Steam request can reject the next open immediately, skipping
+    // the wait state. Never intercept a close from a menu, prompt or battle.
+    static bool RejectedOnOpen(State from, State to) =>
+        (to is State.Close_Start or State.Open_NetworkErrorMessageStart) &&
+        (from is State.Open_SignInStart or State.Open_SignInWait
+            or State.Open_UserProfileGetStart or State.Open_UserProfileGetWait
+            or State.Open_TusDataDownloadStart or State.Open_TusDataDownloadWait
+            or State.Open_RankingGetStart or State.Open_RankingGetWait);
+
+    [HarmonyPatch(typeof(Panel), "Update"), HarmonyPrefix]
+    static void BeforeUpdate(Panel __instance, out State __state)
     {
-        if (offlinePanel == IntPtr.Zero || offlinePanel != __instance.Pointer) return;
+        __state = __instance.CurrentState;
+    }
+
+    [HarmonyPatch(typeof(Panel), "Update"), HarmonyPostfix]
+    static void AfterUpdate(Panel __instance, State __state)
+    {
+        var state = __instance.CurrentState;
+        if (offlinePanel == IntPtr.Zero)
+        {
+            if (RejectedOnOpen(__state, state))
+                log.LogWarning($"Dimensional Box request failed in {__state}. Opening offline.");
+            else if (TimedOut(__instance.Pointer, state, Environment.TickCount64))
+                log.LogWarning($"Dimensional Box timed out in {state} after {timeoutSeconds}s. Opening offline.");
+            else
+                return;
+
+            waitingPanel = IntPtr.Zero;
+            offlinePanel = __instance.Pointer;
+            opening = true;
+        }
+        if (offlinePanel != __instance.Pointer) return;
         if (opening)
         {
-            // Hold the panel in its final setup state until all assets are ready.
-            __instance.CurrentState = State.Open_Final;
+            if (state != State.Open_Final)
+            {
+                // Dismiss Connecting once, before waiting for the local assets.
+                MainGameManager.m_instance.MessageManager.Get00().SetButtonAction();
+                __instance.CurrentState = State.Open_Final;
+            }
             return;
         }
-        if (__instance.CurrentState == State.Close_FadeOutWait ||
-            __instance.CurrentState == State.None) Restore();
+        if (state is State.Close_FadeOutWait or State.Close_End or State.None) Restore();
     }
 
     [HarmonyPatch(typeof(Panel), "stateOpen_Final"), HarmonyPrefix]
@@ -106,7 +180,6 @@ public sealed class Plugin : BasePlugin
     {
         if (__instance.Pointer != offlinePanel) return true;
         if (__instance.m_isExecLoadAndSetup) return false;
-        MainGameManager.m_instance.MessageManager.Get00().SetButtonAction();
         opening = false;
         // Use the same date and update order as stateOpen_Final.
         try
@@ -140,13 +213,20 @@ public sealed class Plugin : BasePlugin
         var menu = __instance.Top2d.Command;
         offlineMenu = menu.Pointer;
         var objects = menu.CommandObj;
-        for (int i = 0; i < hidden.Length; i++)
+        for (int i = 0; i < HiddenCommandCount; i++)
         {
-            var obj = objects[(int)Command.BattleRanking + i];
-            if (obj == null || !obj.activeSelf) continue;
-            hidden[i] = obj;
-            obj.SetActive(false);
+            Hide(objects[(int)Command.BattleRanking + i], i);
+            // The connector images are siblings of the buttons in dimension_top.
+            var line = menu.transform.Find($"Anim/Line/Line{i + 3}");
+            if (line != null) Hide(line.gameObject, i + HiddenCommandCount);
         }
+    }
+
+    static void Hide(GameObject obj, int index)
+    {
+        if (obj == null || !obj.activeSelf) return;
+        hidden[index] = obj;
+        obj.SetActive(false);
     }
 
     [HarmonyPatch(typeof(Panel), "OnTriggerPointEnter_TopMenu"), HarmonyPrefix]
