@@ -19,6 +19,7 @@ Personal BepInEx plugins for Digimon World: Next Order
 | [ShaderFix](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/ShaderFix-1.0.0.dll) | Removes the empty BB_Toon/Basic Outline shader variant in memory to prevent Unity warnings. |
 | [SleepSave](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/SleepSave-1.0.0.dll) | Adds Sleep + Save to the Care and Camp menus. A successful sleep saves the game to a separate fourth slot. |
 | [TrainingBonus](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/TrainingBonus-1.0.0.dll) | Makes every slot on the training roulette a winning slot. |
+| [TrainingGearExp](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/TrainingGearExp-1.0.0.dll) | Replaces training equipment progress bars with current and required EXP. Shows MAX at the highest level. |
 
 ## Installation
 
