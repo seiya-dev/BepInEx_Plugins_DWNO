@@ -15,13 +15,40 @@ public class Plugin : BasePlugin
 {
     internal const string GUID = "SeiyaDev.DWNO.BigStats";
     internal const string PluginName = "BigStats";
-    internal const string PluginVersion = "1.2.0";
+    internal const string PluginVersion = "1.2.1";
 
     private const int OriginalHpMpCap = 99_999;
     private const int OriginalStatCap = 9_999;
 
     private const int HpMpCap = 999_999;
     private const int StatCap = 99_999;
+
+    // Registration narrows these stats to Int16 before the native clamp.
+    // Repair only the registered copy, while the partner still has full Int32 values.
+    [HarmonyPatch(typeof(VsBattleData), nameof(VsBattleData.RegisterDigimon))]
+    [HarmonyPostfix]
+    public static void RegisterDigimon_Postfix(VsBattleData __instance, bool __result,
+        int __0, AppInfo.PARTNER_NO __1)
+    {
+        if (!__result) return;
+
+        var partners = StorageData.m_playerData?.m_partners;
+        var team = __instance.DigimonDataArray;
+        int partnerIndex = (int)__1;
+        if (partners == null || (uint)partnerIndex >= partners.Length ||
+            team == null || (uint)__0 >= team.Length) return;
+
+        var source = partners[partnerIndex]?.m_commonData;
+        if (source == null) return;
+        var entry = team[__0];
+        if (entry.id != source.m_baseID) return;
+
+        if (source.m_forcefulness > OriginalStatCap) entry.SetForcefulness(OriginalStatCap);
+        if (source.m_robustness > OriginalStatCap) entry.SetRobustness(OriginalStatCap);
+        if (source.m_cleverness > OriginalStatCap) entry.SetCleverness(OriginalStatCap);
+        if (source.m_rapidity > OriginalStatCap) entry.SetRapidity(OriginalStatCap);
+        team[__0] = entry;
+    }
 
     private static int AddCapped(int current, int delta, int cap)
     {
