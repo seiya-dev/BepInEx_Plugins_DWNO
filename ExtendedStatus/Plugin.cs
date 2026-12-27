@@ -8,7 +8,7 @@ using Object = UnityEngine.Object;
 
 namespace ExtendedStatus;
 
-[BepInPlugin("SeiyaDev.DWNO.ExtendedStatus", "ExtendedStatus", "1.0.1")]
+[BepInPlugin("SeiyaDev.DWNO.ExtendedStatus", "ExtendedStatus", "1.0.2")]
 [BepInProcess("Digimon World Next Order.exe")]
 [BepInIncompatibility("Yashajin.DWNO.ShowHiddenParameters")]
 public sealed class Plugin : BasePlugin
@@ -52,15 +52,15 @@ public sealed class Plugin : BasePlugin
     // Labels follow the current game language on every status refresh.
     static string[] FallbackLabels(int language) => language switch
     {
-        22 => new[] { "世代", "勝利数", "育成ミス", "誕生から", "進化年齢まで", "残り寿命", "Bonus", "食事", "日", "素質" },
-        14 => new[] { "Génération", "Victoires", "EE", "Temps vécu", "Âge évol. dans", "Vie restante", "Bonus", "Repas", "j", "Potentiel" },
-        15 => new[] { "Generation", "Siege", "TV", "Lebenszeit", "Bis Evo-Alter", "Restzeit", "Bonus", "Essen", "T", "Potenzial" },
-        21 => new[] { "Generazione", "Vittorie", "AF", "Età esatta", "Età evo. tra", "Vita residua", "Bonus", "Cibo", "g", "Potenziale" },
-        34 or 42 => new[] { "Generación", "Victorias", "EF", "Edad exacta", "Edad evo. en", "Vida restante", "Bonificación", "Comida", "d", "Potencial" },
-        28 => new[] { "Geração", "Vitórias", "FT", "Idade exata", "Idade evo. em", "Vida restante", "Bônus", "Comida", "d", "Potencial" },
-        23 => new[] { "세대", "승리 수", "육성 실수", "생존 시간", "진화 연령까지", "남은 수명", "Bonus", "음식", "일", "자질" },
-        41 => new[] { "世代", "勝利次數", "培育失誤", "出生時間", "距進化年齡", "剩餘壽命", "Bonus", "食物", "天", "資質" },
-        _ => new[] { "Generation", "Wins", "TF", "Age", "Evo. age in", "Lifespan", "Bonus", "Food", "d", "Diathesis" }
+        22 => new[] { "勝利数", "育成ミス", "誕生から", "残り寿命", "進化年齢まで", "Bonus", "食事", "日", "素質" },
+        14 => new[] { "Victoires", "EE", "Temps vécu", "Vie restante", "Âge évol. dans", "Bonus", "Repas", "j", "Potentiel" },
+        15 => new[] { "Siege", "TV", "Lebenszeit", "Restzeit", "Bis Evo-Alter", "Bonus", "Essen", "T", "Potenzial" },
+        21 => new[] { "Vittorie", "AF", "Età esatta", "Vita residua", "Età evo. tra", "Bonus", "Cibo", "g", "Potenziale" },
+        34 or 42 => new[] { "Victorias", "EF", "Edad exacta", "Vida restante", "Edad evo. en", "Bonificación", "Comida", "d", "Potencial" },
+        28 => new[] { "Vitórias", "FT", "Idade exata", "Vida restante", "Idade evo. em", "Bônus", "Comida", "d", "Potencial" },
+        23 => new[] { "승리 수", "육성 실수", "생존 시간", "남은 수명", "진화 연령까지", "Bonus", "음식", "일", "자질" },
+        41 => new[] { "勝利次數", "培育失誤", "出生時間", "剩餘壽命", "距進化年齡", "Bonus", "食物", "天", "資質" },
+        _ => new[] { "Wins", "TF", "Age", "Lifespan", "Evo. age in", "Bonus", "Food", "d", "Diathesis" }
     };
 
     static string Localized(uint key, string fallback)
@@ -74,15 +74,12 @@ public sealed class Plugin : BasePlugin
     static string[] Labels(int language)
     {
         var labels = FallbackLabels(language);
-        // Some locales provide an ordinal suffix instead of a standalone label.
-        if (language is not (15 or 22 or 23 or 41))
-            labels[0] = Localized(2799754625, labels[0]);
-        labels[1] = Localized(2697085159, labels[1]);
-        labels[3] = Localized(2289634461, labels[3]);
-        labels[2] = Localized(3853522995, labels[2]);
+        labels[0] = Localized(2697085159, labels[0]);
+        labels[2] = Localized(2289634461, labels[2]);
+        labels[1] = Localized(3853522995, labels[1]);
         if (language is 22 or 23 or 41)
-            labels[5] = Localized(1161907960, labels[5]);
-        labels[6] = Localized(4284048867u, labels[6]);
+            labels[3] = Localized(1161907960, labels[3]);
+        labels[5] = Localized(4284048867u, labels[5]);
         return labels;
     }
 
@@ -160,10 +157,10 @@ public sealed class Plugin : BasePlugin
             panel.rectTransform.anchoredPosition = new Vector2(923, -364);
             panel.rectTransform.sizeDelta = new Vector2(1000, 312);
             var labels = Labels((int)Language.systemLaungage);
-            var countdown = UntilEvolutionAge(data.m_defaultData?.m_growth ?? -1, p.m_time_from_birth, labels[8]);
-            string[] details = { p.m_GenerationNum.ToString(),
+            var countdown = UntilEvolutionAge(data.m_defaultData?.m_growth ?? -1, p.m_time_from_birth, labels[7]);
+            string[] details = {
                 p.m_battleWin.ToString(), p.m_trainingFailure.ToString(),
-                Duration(p.m_time_from_birth, labels[8]), countdown, Duration(p.m_lifetime, labels[8]) };
+                Duration(p.m_time_from_birth, labels[7]), Duration(p.m_lifetime, labels[7]), countdown };
             int[] diathesis = { p.m_diathesisHp, p.m_diathesisMp, p.m_diathesisForcefulness,
                 p.m_diathesisRobustness, p.m_diathesisCleverness, p.m_diathesisRapidity };
             // These fields also carry inherited bonuses after rebirth.
@@ -201,44 +198,22 @@ public sealed class Plugin : BasePlugin
                 if (naturalWidth > width)
                     r.localScale = new Vector3(width / naturalWidth, 1, 1);
             }
-            void StatNumber(string key, int amount, float x, float y)
+            Cell("Diathesis", labels[8], 529, 45, 128, true);
+            Cell("Bonus", labels[5], 662, 45, 133, true);
+            Cell("Food", labels[6], 800, 45, 133, true);
+            for (int i = 0; i < details.Length; i++)
             {
-                // Both the numeric text and the six-cell sprite inherit the panel's half scale.
-                // Keep their original relative offsets, including the numeric font baseline.
-                const float scale = 1.28f;
-                var origin = new Vector2(0, 1);
-                var bg = Copy(digits, panel.transform, key + "Base");
-                var r = bg.rectTransform;
-                r.anchorMin = r.anchorMax = origin;
-                r.localScale = new Vector3(scale, scale, 1);
-                // The label font draws 15 panel units below its rect center.
-                r.anchoredPosition = new Vector2(x, -y - 15f);
-                bg.raycastTarget = false;
-
-                var value = Copy(number, panel.transform, key);
-                var v = value.rectTransform;
-                v.anchorMin = v.anchorMax = origin;
-                v.localScale = number.rectTransform.localScale * scale;
-                v.anchoredPosition = r.anchoredPosition + new Vector2(-11, 17.5f) * scale;
-                value.raycastTarget = false;
-                value.font = number.font;
-                value.text = Math.Abs((long)amount).ToString();
-                // Use the interface font for signs, outside the six digit cells.
-                Cell(key + "Sign", amount < 0 ? "-" : "", x - 134, y, 24, true);
-            }
-            Cell("Diathesis", labels[9], 529, 45, 128, true);
-            Cell("Bonus", labels[6], 662, 45, 133, true);
-            Cell("Food", labels[7], 800, 45, 133, true);
-            for (int i = 0; i < 6; i++)
-            {
-                int y = 51 + i * 36;
+                int y = 51 + i * 45;
                 Cell("Label" + i, labels[i], 63, y, 182, false);
                 Cell("Value" + i, details[i], 249, y, 161, true);
-                y = 77 + 32 * i;
+            }
+            for (int i = 0; i < stats.Length; i++)
+            {
+                int y = 77 + 32 * i;
                 Cell("Stat" + i, stats[i], 443, y, 86, false);
-                StatNumber("Inherited" + i, diathesis[i], 665, y);
-                StatNumber("Bonus" + i, bonuses[i], 803, y);
-                StatNumber("Meal" + i, meals[i], 941, y);
+                Cell("Inherited" + i, diathesis[i].ToString(), 529, y, 128, true);
+                Cell("Bonus" + i, bonuses[i].ToString(), 662, y, 133, true);
+                Cell("Meal" + i, meals[i].ToString(), 800, y, 133, true);
             }
         }
         catch (Exception ex)
