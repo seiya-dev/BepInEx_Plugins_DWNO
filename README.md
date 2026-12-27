@@ -6,19 +6,19 @@ Personal BepInEx plugins for Digimon World: Next Order
 
 | Plugin | Description |
 | --- | --- |
-| [BigStats](BigStats/) | Raises the HP and MP caps to 999,999 and the STR, STA, WIS and SPD caps to 99,999. |
-| [CriWareFix](CriWareFix/) | Prevents Unity warnings caused by invalid DontDestroyOnLoad calls on child objects. |
-| [EvolutionDelay](EvolutionDelay/) | Adds a one-hour in-game cooldown between automatic digivolutions for each partner. |
-| [ExtendedStatus](ExtendedStatus/) | Shows hidden stats, bonuses, remaining lifespan, and time until the minimum digivolution age on the Partner Status screen. |
-| [FootPrintFix](FootPrintFix/) | Skips invalid footprint effects that cause array index errors during movement. |
-| [InstantConstruction](InstantConstruction/) | Finishes town building upgrades immediately. |
-| [LanguageSwitcher](LanguageSwitcher/) | Adds a Text Language option to System Settings so you can switch the interface language without restarting. |
-| [MaterialStack](MaterialStack/) | Stacks up to 999 identical materials per slot in the material bag. |
-| [NoFatigue](NoFatigue/) | Keeps both partners at zero fatigue, including after training and battles. |
-| [OfflineDimensionalBox](OfflineDimensionalBox/) | Keeps gifts, prize exchange and daily quests available offline. Prize rotation and daily quests use the local date. |
-| [ShaderFix](ShaderFix/) | Removes the empty BB_Toon/Basic Outline shader variant in memory to prevent Unity warnings. |
-| [SleepSave](SleepSave/) | Adds Sleep + Save to the Care and Camp menus. A successful sleep saves the game to a separate fourth slot. |
-| [TrainingBonus](TrainingBonus/) | Makes every slot on the training roulette a winning slot. |
+| [BigStats](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/BigStats-1.2.0.dll) | Raises the HP and MP caps to 999,999 and the STR, STA, WIS and SPD caps to 99,999. |
+| [CriWareFix](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/CriWareFix-1.0.1.dll) | Prevents Unity warnings caused by invalid DontDestroyOnLoad calls on child objects. |
+| [EvolutionDelay](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/EvolutionDelay-1.0.0.dll) | Adds a one-hour in-game cooldown between automatic digivolutions for each partner. |
+| [ExtendedStatus](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/ExtendedStatus-1.0.2.dll) | Shows hidden stats, bonuses, remaining lifespan, and time until the minimum digivolution age on the Partner Status screen. |
+| [FootPrintFix](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/FootPrintFix-1.0.0.dll) | Skips invalid footprint effects that cause array index errors during movement. |
+| [InstantConstruction](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/InstantConstruction-1.0.0.dll) | Finishes town building upgrades immediately. |
+| [LanguageSwitcher](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/LanguageSwitcher-1.0.2.dll) | Adds a Text Language option to System Settings so you can switch the interface language without restarting. |
+| [MaterialStack](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/MaterialStack-1.0.1.dll) | Stacks up to 999 identical materials per slot in the material bag. |
+| [NoFatigue](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/NoFatigue-1.0.1.dll) | Keeps both partners at zero fatigue, including after training and battles. |
+| [OfflineDimensionalBox](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/OfflineDimensionalBox-1.0.2.dll) | Keeps gifts, prize exchange and daily quests available offline. Prize rotation and daily quests use the local date. |
+| [ShaderFix](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/ShaderFix-1.0.0.dll) | Removes the empty BB_Toon/Basic Outline shader variant in memory to prevent Unity warnings. |
+| [SleepSave](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/SleepSave-1.0.0.dll) | Adds Sleep + Save to the Care and Camp menus. A successful sleep saves the game to a separate fourth slot. |
+| [TrainingBonus](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/TrainingBonus-1.0.0.dll) | Makes every slot on the training roulette a winning slot. |
 
 ## Installation
 
