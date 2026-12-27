@@ -13,7 +13,7 @@ using Shop = uShopPanel.ShopType;
 
 namespace AgumonGigaShop;
 
-[BepInPlugin(Id, "AgumonGigaShop", "1.0.0")]
+[BepInPlugin(Id, "AgumonGigaShop", "1.0.1")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed partial class Plugin : BasePlugin
 {
@@ -75,9 +75,23 @@ public sealed partial class Plugin : BasePlugin
         return result;
     }
 
+    // The game uses FNV-1 over ASCII item keys.
+    static uint ItemId(string key)
+    {
+        uint hash = 2166136261u;
+        foreach (char c in key)
+            hash = unchecked(hash * 16777619u) ^ c;
+        return hash;
+    }
+
     static bool TryItemId(string input, out uint id)
     {
         string value = input.Trim();
+        if (value.StartsWith("item_", StringComparison.OrdinalIgnoreCase))
+        {
+            id = ItemId(value.ToLowerInvariant());
+            return true;
+        }
         return value.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
             ? uint.TryParse(value[2..], System.Globalization.NumberStyles.AllowHexSpecifier,
                 System.Globalization.CultureInfo.InvariantCulture, out id)
