@@ -14,7 +14,7 @@ using UnityEngine.UI;
 
 namespace LanguageSwitcher;
 
-[BepInPlugin(Id, "LanguageSwitcher", "1.0.2")]
+[BepInPlugin(Id, "LanguageSwitcher", "1.0.3")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed class Plugin : BasePlugin
 {
@@ -68,7 +68,7 @@ public sealed class Plugin : BasePlugin
         var path = Path.Combine(Paths.ConfigPath, "LanguageSwitcher.cfg");
         var old = Path.Combine(Paths.ConfigPath, Id + ".cfg");
         if (!File.Exists(path) && File.Exists(old)) File.Move(old, path);
-        var config = new ConfigFile(path, false, new BepInPlugin(Id, "LanguageSwitcher", "1.0.2"));
+        var config = new ConfigFile(path, false, new BepInPlugin(Id, "LanguageSwitcher", "1.0.3"));
         preference = config.Bind("Interface", "TextLanguage", "Steam",
             "Text language selected in Options. Steam follows the client.");
         int index = Array.FindIndex(Languages, l => l.Name == preference.Value);
@@ -240,6 +240,7 @@ public sealed class Plugin : BasePlugin
     static readonly Dictionary<string, Csvb<Language.LanguageCSVB>> startup = new();
     static string startupSuffix;
     static Font initialLarge, initialSmall;
+    static Font japaneseLarge, japaneseSmall;
     // Graphics stores translated options in-place during Setup. Rebuild them
     // from the prefab keys, since a short string such as "ON" is ambiguous.
     static readonly string[] GraphicsTitles = {
@@ -455,15 +456,12 @@ public sealed class Plugin : BasePlugin
             }
             remaining = replace.Count + 1;
             logger.LogInfo($"Loading {original} -> {suffix}, {replace.Count} tables");
-            // The original Japanese bundle may still be open. Do not request it twice.
-            if (code == 22)
+            // Menu prefabs contain Switch and PlayStation fonts with identical names.
+            // Use only the PC font pair loaded at startup or from font/fotbmp.
+            if (code == 22 && japaneseLarge && japaneseSmall)
             {
-                foreach (var font in Resources.FindObjectsOfTypeAll<Font>())
-                {
-                    if (!font) continue;
-                    if (font.name == "FOTBMP-NewRodinPro-M_18") small = font;
-                    if (font.name == "FOTBMP-NewRodinPro-M_27") large = font;
-                }
+                large = japaneseLarge;
+                small = japaneseSmall;
             }
             if (large && small) { remaining--; logger.LogInfo("Reusing fonts for " + suffix); }
             else Request("font/fotbmp" + (code == 22 ? "" : suffix), null);
@@ -547,6 +545,7 @@ public sealed class Plugin : BasePlugin
                 Language.s_LocalizeFont18 = oldSmall;
                 throw;
             }
+            if (code == 22) { japaneseLarge = large; japaneseSmall = small; }
             try { Refresh(old, oldLarge, oldSmall); }
             catch (Exception ex) { logger.LogWarning(ex); }
             Finish();
