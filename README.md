@@ -8,6 +8,7 @@ Personal BepInEx plugins for Digimon World: Next Order
 | --- | --- |
 | [AgumonGigaShop](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/AgumonGigaShop-1.0.0.dll) 1.0.0 | Makes all items in Agumon's expanded shop available year-round in Floatia. |
 | [BigStats](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/BigStats-1.2.1.dll) 1.2.1 | Raises the HP and MP caps to 999,999 and the STR, STA, WIS and SPD caps to 99,999. |
+| [BlackGatomonFastTrade](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/BlackGatomonFastTrade-1.0.0.dll) 1.0.0 | BlackGatomon buys complete pirate sets in batches and takes the entire stack when you select an individual item. The dialogue shows the total Bit earned. |
 | [ControllerIcons](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/ControllerIcons-1.0.0.dll) 1.0.0 | Changes controller prompts without remapping buttons. Set Icons to playstation (default), switch or xbox in BepInEx/config/ControllerIcons.cfg and restart the game. |
 | [CriWareFix](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/CriWareFix-1.0.1.dll) 1.0.1 | Prevents Unity warnings caused by invalid DontDestroyOnLoad calls on child objects. |
 | [EvolutionDelay](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/EvolutionDelay-1.0.0.dll) 1.0.0 | Adds a one-hour in-game cooldown between automatic digivolutions for each partner. |
