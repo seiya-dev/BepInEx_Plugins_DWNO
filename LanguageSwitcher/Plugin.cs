@@ -14,7 +14,7 @@ using UnityEngine.UI;
 
 namespace LanguageSwitcher;
 
-[BepInPlugin(Id, "LanguageSwitcher", "1.0.1")]
+[BepInPlugin(Id, "LanguageSwitcher", "1.0.2")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed class Plugin : BasePlugin
 {
@@ -68,7 +68,7 @@ public sealed class Plugin : BasePlugin
         var path = Path.Combine(Paths.ConfigPath, "LanguageSwitcher.cfg");
         var old = Path.Combine(Paths.ConfigPath, Id + ".cfg");
         if (!File.Exists(path) && File.Exists(old)) File.Move(old, path);
-        var config = new ConfigFile(path, false, new BepInPlugin(Id, "LanguageSwitcher", "1.0.1"));
+        var config = new ConfigFile(path, false, new BepInPlugin(Id, "LanguageSwitcher", "1.0.2"));
         preference = config.Bind("Interface", "TextLanguage", "Steam",
             "Text language selected in Options. Steam follows the client.");
         int index = Array.FindIndex(Languages, l => l.Name == preference.Value);
@@ -86,20 +86,30 @@ public sealed class Plugin : BasePlugin
         GameObject copy = null;
         try
         {
+            var panel = __instance.OptionPanel;
+            for (var node = __instance.transform; !panel && node; node = node.parent)
+                panel = node.GetComponent<uOptionPanel>();
+            if (!panel) return;
+            if (!panel.m_IsTitle)
+            {
+                // Check ownership if the title flag is not set yet.
+                var title = UnityEngine.Object.FindObjectOfType<MainTitle>();
+                if (!title || title.m_optionPanel != panel) return;
+            }
+
             var root = __instance.m_optionItemRoot;
             if (!root || root.Find(Row)) return;
+            var voice = root.GetComponentInChildren<uOptionPanelItemVoiceLanguage>(true);
+            if (!voice) return;
             var template = root.GetComponentInChildren<uOptionPanelItemCameraH>(true);
             if (!template) { logger.LogWarning("No toggle template in Options."); return; }
-            var voice = root.GetComponentInChildren<uOptionPanelItemVoiceLanguage>(true);
-            var volume = root.GetComponentInChildren<uOptionPanelItemVoiceVolume>(true);
-            var anchor = voice ? voice.transform : volume ? volume.transform : template.transform;
             var parent = template.transform.parent;
             copy = UnityEngine.Object.Instantiate(template.gameObject, parent, false);
             copy.name = Row;
             var item = copy.GetComponent<uOptionPanelItemCameraH>();
             if (!item || !item.m_cameraType || !copy.transform.Find("Head/Text").GetComponent<Text>())
                 throw new InvalidOperationException("Missing option labels");
-            copy.transform.SetSiblingIndex(anchor.GetSiblingIndex() + 1);
+            copy.transform.SetSiblingIndex(voice.transform.GetSiblingIndex() + 1);
             var layout = parent.GetComponent<VerticalLayoutGroup>();
             int count = parent.GetComponentsInChildren<uOptionPanelItemBase>(true).Length;
             if (layout && count == 8)
