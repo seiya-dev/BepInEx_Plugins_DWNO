@@ -14,6 +14,7 @@ Personal BepInEx plugins for Digimon World: Next Order
 | [InstantConstruction](InstantConstruction/) | Finishes town building upgrades immediately. |
 | [LanguageSwitcher](LanguageSwitcher/) | Adds a Text Language option to System Settings so you can switch the interface language without restarting. |
 | [MaterialStack](MaterialStack/) | Stacks up to 999 identical materials per slot in the material bag. |
+| [NoFatigue](NoFatigue/) | Keeps both partners at zero fatigue, including after training and battles. |
 | [OfflineDimensionalBox](OfflineDimensionalBox/) | Keeps gifts, prize exchange and daily quests available offline. Prize rotation and daily quests use the local date. |
 | [ShaderFix](ShaderFix/) | Removes the empty BB_Toon/Basic Outline shader variant in memory to prevent Unity warnings. |
 | [SleepSave](SleepSave/) | Adds Sleep + Save to the Care and Camp menus. A successful sleep saves the game to a separate fourth slot. |
