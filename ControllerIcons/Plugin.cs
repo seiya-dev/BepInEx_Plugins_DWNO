@@ -13,7 +13,7 @@ using KeyKind = OptionData.KeyConfigDataKind;
 
 namespace ControllerIcons;
 
-[BepInPlugin(Id, "ControllerIcons", "1.0.7")]
+[BepInPlugin(Id, "ControllerIcons", "1.0.8")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed class Plugin : BasePlugin
 {
@@ -616,8 +616,8 @@ public sealed class Plugin : BasePlugin
         string key = __0.name;
         int button = key switch
         {
-            "ui_area_change_circlebutton" or "ui_fish_headling_circle" => 24,
-            "ui_area_change_crossbutton" or "ui_fish_headling_cross" => 27,
+            "ui_area_change_circlebutton" or "ui_fish_headling_circle" or "ui_event_field_window03" => 24,
+            "ui_area_change_crossbutton" or "ui_fish_headling_cross" or "ui_event_field_window03_cross" => 27,
             "ui_battle_command_item_steam" => 25,
             "ui_battle_command_strategy_steam" => 26,
             _ => 0
@@ -675,7 +675,11 @@ public sealed class Plugin : BasePlugin
         else
         {
             tex.SetPixels(new Color[w*h]);
-            Read(donor, icons[button], tex, (w-52)/2, (h-52)/2, 52, 52);
+            // The dialogue and message sprites have a 47px ring inside a 96px canvas.
+            // Account for the font glyph's padding and keep the separate flash centered.
+            bool message = original.name is "ui_event_field_window03" or "ui_event_field_window03_cross";
+            int size = message ? 68 : 52;
+            Read(donor, icons[button], tex, (w-size)/2, (h-size)/2 - (message ? 3 : 0), size, size);
         }
         tex.Apply(false, true);
         var sprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(original.pivot.x/w, original.pivot.y/h),
