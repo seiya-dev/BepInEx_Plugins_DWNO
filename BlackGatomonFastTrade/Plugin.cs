@@ -7,7 +7,7 @@ using HarmonyLib;
 
 namespace BlackGatomonFastTrade;
 
-[BepInPlugin(Id, "BlackGatomonFastTrade", "1.0.0")]
+[BepInPlugin(Id, "BlackGatomonFastTrade", "1.0.1")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed class Plugin : BasePlugin
 {
@@ -35,21 +35,23 @@ public sealed class Plugin : BasePlugin
     }
 
     const uint Red = 0x056A0703, Dark = 0x066A08FF, Blue = 0x066A08F8;
+    // Highest priority first. Each reward retains the game's item order.
     static readonly Reward[] rewards = {
-        new(2000, "EVENT060", "EV_SUB_3130_030_0080", Red, Dark, Blue),
+        new(10000, "EVENT100", "EV_SUB_3130_030_0100", 0x066A08F5),
         new(5000, "EVENT070", "EV_SUB_3130_030_0090", Red, 0x066A08FD, 0x066A08FC),
         new(5000, "EVENT080", "EV_SUB_3130_030_0090", Dark, 0x066A08FE, 0x066A08F9),
         new(5000, "EVENT090", "EV_SUB_3130_030_0090", Blue, 0x066A08FB, 0x066A08FA),
-        new(10000, "EVENT100", "EV_SUB_3130_030_0100", 0x066A08F5)
+        new(2000, "EVENT060", "EV_SUB_3130_030_0080", Red, Dark, Blue)
     };
 
-    // Match the removal records and
-    // following dialogue before handling any additional sets. Never edit the script.
+    // Check both the removal records and the following dialogue.
     static Reward Match(CCsvbVForm form, CCsvbVForm.SCsvbVRecAccessInfo record)
+        => MatchPayment(form, (int)form.GetVRecDataPos(record) - 4);
+
+    // GET_MONEY, ADD_INT_AREA, SET_MONEY. The amount precedes SET_MONEY.
+    static Reward MatchPayment(CCsvbVForm form, int p)
     {
         var bytes = form.m_CsvbBinary;
-        // GET_MONEY, ADD_INT_AREA, SET_MONEY. The amount precedes SET_MONEY.
-        int p = (int)form.GetVRecDataPos(record) - 4;
         if (p < 76 || p > bytes.Length - 28) return null;
         uint Word(int at) => (uint)(bytes[at] | bytes[at+1]<<8 | bytes[at+2]<<16 | bytes[at+3]<<24);
         uint rate = Word(p);
@@ -83,7 +85,47 @@ public sealed class Plugin : BasePlugin
     static int Count(ItemStorageData bag, uint id) =>
         bag.GetItemData(ItemStorageData.StorageType.PLAYER, ref id)?.m_itemNum ?? 0;
 
-    static void SellRemaining(Reward r, ItemStorageData bag, PlayerData player)
+    // ST_SUB_3130 restarts after each turn-in. Let the original script skip
+    // a lower-priority branch before it spends any flags or awards money.
+    [HarmonyPatch(typeof(CScenarioScript), "CmdIfCmpItemNum"), HarmonyPostfix]
+    static void Prioritize(CScenarioScript __instance, CCsvbVForm.SCsvbVRecAccessInfo __0,
+        ref CScenarioScriptBase.RetVal __result)
+    {
+        if (__result != CScenarioScriptBase.RetVal.TRUE) return;
+        try
+        {
+            var form = __instance.Csvb;
+            var bytes = form.m_CsvbBinary;
+            int first = (int)form.GetVRecDataPos(__0);
+            // Each three-item branch has three 12-byte comparisons, three
+            // 64-byte removals and 12 bytes of money commands before the rate.
+            const int rateOffset = 3 * 12 + 3 * 64 + 12;
+            if (first < 0 || first > bytes.Length - rateOffset - 28) return;
+            uint Word(int at) => (uint)(bytes[at] | bytes[at+1]<<8 | bytes[at+2]<<16 | bytes[at+3]<<24);
+            if (Word(first) is not (Red or Dark or Blue)) return;
+            var current = MatchPayment(form, first + rateOffset);
+            if (current == null || current.Items.Length != 3) return;
+            for (int i = 0; i < 3; i++)
+            {
+                int pos = first + i * 12;
+                if (Word(pos) != current.Items[i] || Word(pos + 4) != 5 || Word(pos + 8) != 1) return;
+            }
+
+            var bag = StorageData.m_ItemStorageData;
+            foreach (var candidate in rewards)
+            {
+                if (candidate == current) return;
+                if (Array.TrueForAll(candidate.Items, id => Count(bag, id) > 0))
+                {
+                    __result = CScenarioScriptBase.RetVal.FALSE;
+                    return;
+                }
+            }
+        }
+        catch (Exception e) { log.LogWarning(e.Message); }
+    }
+
+    static int SellRemaining(Reward r, ItemStorageData bag, PlayerData player)
     {
         int sets = int.MaxValue;
         var before = new int[r.Items.Length];
@@ -92,7 +134,7 @@ public sealed class Plugin : BasePlugin
         // The game has already taken the first automatic set, but the manual
         // removal command still needs one item after SET_MONEY.
         if (r.Event == "EVENT120") sets--;
-        if (sets <= 0) return;
+        if (sets <= 0) return 0;
         int payment = checked(sets * r.Rate);
         try
         {
@@ -113,36 +155,37 @@ public sealed class Plugin : BasePlugin
             throw;
         }
         player.AddMoney(payment);
+        return sets;
     }
 
     static string message;
-    static int credited;
+    static int saleTotal;
 
     [HarmonyPatch(typeof(CScenarioScript), "CmdExeSetMoney"), HarmonyPrefix]
     static void Before(CScenarioScript __instance, CCsvbVForm.SCsvbVRecAccessInfo __0,
-        out (Reward reward, uint balance) __state)
+        out Reward __state)
     {
         message = null;
         __state = default;
         try
         {
-            var r = Match(__instance.Csvb, __0);
-            if (r != null) __state = (r, StorageData.m_playerData.GetMoney());
+            __state = Match(__instance.Csvb, __0);
         }
         catch (Exception e) { log.LogWarning(e.Message); }
     }
 
     [HarmonyPatch(typeof(CScenarioScript), "CmdExeSetMoney"), HarmonyPostfix]
-    static void After((Reward reward, uint balance) __state)
+    static void After(Reward __state)
     {
-        var r = __state.reward;
+        var r = __state;
         if (r == null) return;
         try
         {
-            var player = StorageData.m_playerData;
-            SellRemaining(r, StorageData.m_ItemStorageData, player);
-            credited = (int)player.GetMoney() - (int)__state.balance;
-            if (credited >= 0 && credited != r.Rate) message = r.Key;
+            int extra = SellRemaining(r, StorageData.m_ItemStorageData, StorageData.m_playerData);
+            // The script pays for one unit. Quote the full batch even at the Bit cap.
+            if (extra == 0) return;
+            saleTotal = checked((extra + 1) * r.Rate);
+            message = r.Key;
         }
         catch (Exception e) { log.LogWarning(e.Message); }
     }
@@ -181,6 +224,6 @@ public sealed class Plugin : BasePlugin
     static void Display(string __1, ref string __result)
     {
         if (message != null && __1 == message && !string.IsNullOrEmpty(__result))
-            __result = Format(__result, credited);
+            __result = Format(__result, saleTotal);
     }
 }
