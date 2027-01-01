@@ -20,6 +20,7 @@ Personal BepInEx plugins for Digimon World: Next Order
 | [MaterialStack](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/MaterialStack-1.0.2.dll) 1.0.2 | Stacks up to 999 identical materials per slot in the material bag. |
 | [NoFatigue](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/NoFatigue-1.0.1.dll) 1.0.1 | Keeps both partners at zero fatigue, including after training and battles. |
 | [OfflineDimensionalBox](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/OfflineDimensionalBox-1.0.5.dll) 1.0.5 | Keeps gifts, prize exchange and daily quests available offline. Prize rotation and daily quests use the local date. |
+| [PhysicsFix](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/PhysicsFix-1.0.0.dll) 1.0.0 | Prevents Unity collision detection warnings during the Bubbles attack. |
 | [ShaderFix](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/ShaderFix-1.0.1.dll) 1.0.1 | Removes the empty BB_Toon/Basic Outline shader variant in memory to prevent Unity warnings. |
 | [SleepSave](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/SleepSave-1.0.0.dll) 1.0.0 | Adds Sleep + Save to the Care and Camp menus. A successful sleep saves the game to a separate fourth slot. |
 | [TrainingBonus](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/TrainingBonus-1.0.0.dll) 1.0.0 | Makes every slot on the training roulette a winning slot. |
