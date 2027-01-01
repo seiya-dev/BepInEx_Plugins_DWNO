@@ -12,7 +12,7 @@ using KeyKind = OptionData.KeyConfigDataKind;
 
 namespace ControllerIcons;
 
-[BepInPlugin(Id, "ControllerIcons", "1.0.1")]
+[BepInPlugin(Id, "ControllerIcons", "1.0.2")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed class Plugin : BasePlugin
 {
@@ -36,13 +36,14 @@ public sealed class Plugin : BasePlugin
         file.Save();
         var mode = setting.Value.Trim().ToLowerInvariant();
         Log.LogInfo("Button icons: " + mode);
-        if (mode == "xbox") return;
         sony = mode == "playstation";
-        if (!sony && mode != "switch")
+        if (!sony && mode != "switch" && mode != "xbox")
         {
             Log.LogWarning("Unknown icon set. Keeping Xbox prompts.");
             return;
         }
+        Harmony.CreateAndPatchAll(typeof(PromptFixes), Id);
+        if (mode == "xbox") return;
         Harmony.CreateAndPatchAll(typeof(Plugin), Id);
         AddComponent<Loader>();
     }
@@ -97,18 +98,69 @@ public sealed class Plugin : BasePlugin
         _ => i
     };
 
-    // Latin American Spanish uses the square tag for Default instead of triangle.
-    // Correct only the displayed Key Config prompt, leaving the translation cache intact.
-    [HarmonyPatch(typeof(uOptionPanelCaption), "ChangeCaption"), HarmonyPostfix]
-    static void FixDefaultPrompt(uOptionPanelCaption __instance, uOptionPanelCaption.CaptionKind __0)
+    // Both loading paths sort the in-memory table by unsigned language ID.
+    // Fix the original tags before the game converts them to controller glyphs.
+    static class PromptFixes
     {
-        if (__0 != uOptionPanelCaption.CaptionKind.KEY_CONFIG || Language.GetLanguageFileCode() != "_ns") return;
-        var caption = __instance.m_Caption;
-        if (!caption || string.IsNullOrEmpty(caption.text)) return;
-        string square = Language.ReplaceButtonIcon("<icon>□</icon>");
-        string triangle = Language.ReplaceButtonIcon("<icon>△</icon>");
-        if (!string.IsNullOrEmpty(square) && !string.IsNullOrEmpty(triangle) && caption.text.Contains(square))
-            caption.text = caption.text.Replace(square, triangle);
+        [HarmonyPatch(typeof(Language), nameof(Language.EntryFileData)), HarmonyPostfix]
+        static void Loaded(TextAsset __0, bool __result)
+        {
+            if (__result) Correct(__0);
+        }
+
+        [HarmonyPatch(typeof(Language._EntryFileDataTask_d__7), "MoveNext"), HarmonyPostfix]
+        static void LoadedAsync(Language._EntryFileDataTask_d__7 __instance, bool __result)
+        {
+            if (!__result) Correct(__instance.csvb);
+        }
+
+        static void Correct(TextAsset asset)
+        {
+            if (!asset) return;
+            string name = asset.name;
+            if (name is not ("lang_00_brp" or "lang_00_es" or "lang_00_it" or "lang_00_ns")) return;
+            var tables = Language.m_language;
+            if (tables == null || !tables.TryGetValue(name, out var table)) return;
+            var rows = table.GetParams();
+            if (rows == null) return;
+
+            // Only replace known mistranslations. Preserve custom translations and spacing elsewhere.
+            void Fix(uint id, string original, string corrected)
+            {
+                int lo = 0, hi = rows.Length - 1;
+                while (lo <= hi)
+                {
+                    int mid = lo + (hi - lo) / 2;
+                    var row = rows[mid];
+                    uint code = row.lang_code;
+                    if (code < id) lo = mid + 1;
+                    else if (code > id) hi = mid - 1;
+                    else
+                    {
+                        string value = row.str;
+                        if (value != null && value.Contains(original)) row.str = value.Replace(original, corrected);
+                        return;
+                    }
+                }
+            }
+
+            switch (name)
+            {
+                case "lang_00_brp": // Tactics tutorial
+                    Fix(0xD67BCF61, "<icon>△</icon> para abrir o Menu de Táticas", "<icon>□</icon> para abrir o Menu de Táticas");
+                    break;
+                case "lang_00_es": // material_caption
+                    Fix(0x978F3229, "<icon>○</icon> Aceptar  <icon>×</icon> Atrás", "<icon>△</icon><icon>×</icon> Atrás");
+                    break;
+                case "lang_00_it": // digime_caption_list
+                    Fix(0x6A42AEE0, "<icon>○</icon> Ordina", "<icon>△</icon> Ordina  <icon>○</icon> OK");
+                    break;
+                case "lang_00_ns":
+                    Fix(0x36CE8F67, "<icon>△</icon> Nombre/ID en Línea  <icon>○</icon> Resultados", "<icon>○</icon> Resultados");
+                    Fix(0x8DE12BE8, "<icon>□</icon>Predeterminado", "<icon>△</icon>Predeterminado");
+                    break;
+            }
+        }
     }
 
     // Key Config stores localized strings separately from the footer icons.
