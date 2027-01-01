@@ -15,8 +15,13 @@ public sealed class Plugin : BasePlugin
 
     public override void Load()
     {
-        Harmony.CreateAndPatchAll(typeof(Plugin), Id);
+        var harmony = Harmony.CreateAndPatchAll(typeof(Plugin), Id);
         Log.LogInfo("DontDestroyOnLoad guard ready.");
+        DigSoundGuard.Install(harmony, Log);
+#if DEBUG_LOGS
+        AudioTrace.Install(harmony, Log);
+        Log.LogInfo("3D SE diagnostics enabled.");
+#endif
     }
 
     [HarmonyPrefix]

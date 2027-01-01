@@ -33,6 +33,10 @@ public sealed class Plugin : BasePlugin
         harmony.Patch(roll, new HarmonyMethod(typeof(Plugin), nameof(BeginRoll)),
             new HarmonyMethod(typeof(Plugin), nameof(FinishRoll)));
         harmony.PatchAll(typeof(Plugin));
+#if DEBUG_LOGS
+        InventoryTrace.Install(harmony, Log);
+        Log.LogInfo($"Inventory diagnostics enabled. Callback {roll.DeclaringType?.Name}.{roll.Name}");
+#endif
         Log.LogInfo($"MaterialStack 1.0.1 loaded (stack size {StackSize})");
     }
 
@@ -209,6 +213,9 @@ public sealed class Plugin : BasePlugin
             var slots = Snapshot(__instance);
             if (slots == null) return;
             var (taken, left) = Split(slots, drops);
+#if DEBUG_LOGS
+            InventoryTrace.Drops(key, taken, left, saved != null);
+#endif
             if (saved == null && left.Length == 0) return;
             int attempts = saved?.NaturalAttempts ?? Math.Max(0, point.remainderPickCount);
             panel.m_itemIds = new DropArray(taken);
@@ -220,7 +227,9 @@ public sealed class Plugin : BasePlugin
             if (left.Length == 0) pending.Remove(key);
             else pending[key] = new Remainder(attempts, spent, batchSize, left);
             point.m_materialPickPointData.m_remainderPickCount = attempts + restored;
-            logger.LogInfo($"Material point {key}: collected {taken.Length}, remaining {left.Length}");
+#if DEBUG_LOGS
+            logger.LogInfo($"Point {key}: attempts {attemptsBefore} -> {attempts + restored}");
+#endif
         }
         catch (Exception ex) { logger.LogError(ex); }
     }
@@ -278,7 +287,11 @@ public sealed class Plugin : BasePlugin
         var buffer = pickupBuffer;
         pickupBuffer = null;
         rolling = null;
-        if (buffer != null) Apply(StorageData.m_ItemStorageData, pickup: buffer);
+        if (buffer == null) return;
+        bool applied = Apply(StorageData.m_ItemStorageData, pickup: buffer);
+#if DEBUG_LOGS
+        logger.LogInfo($"Material pickup: buffer={buffer.Count}, packed={applied}");
+#endif
     }
 
     // Scripted grants use the single-item overload with index -1.
@@ -353,6 +366,9 @@ public sealed class Plugin : BasePlugin
                 logger.LogWarning("Material batch exceeds bag capacity.");
                 return false;
             }
+#if DEBUG_LOGS
+            InventoryTrace.Packing(before, after, target, remove, pickup != null);
+#endif
             int k = 0;
             try
             {
