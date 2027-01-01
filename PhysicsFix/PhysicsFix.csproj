@@ -3,8 +3,8 @@
   <PropertyGroup>
     <TargetFramework>net6.0</TargetFramework>
     <AssemblyName>PhysicsFix</AssemblyName>
-    <Description>Use speculative collision detection during the kinematic phase of the Bubbles attack</Description>
-    <Version>1.0.0</Version>
+    <Description>Use speculative collision detection while attack effects are kinematic</Description>
+    <Version>1.0.1</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <LangVersion>latest</LangVersion>
     <RestoreAdditionalProjectSources>

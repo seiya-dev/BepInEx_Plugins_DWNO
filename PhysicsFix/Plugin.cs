@@ -8,14 +8,13 @@ using UnityEngine;
 
 namespace PhysicsFix;
 
-[BepInPlugin(Id, "PhysicsFix", "1.0.0")]
+[BepInPlugin(Id, "PhysicsFix", "1.0.1")]
 [BepInProcess("Digimon World Next Order.exe")]
 [HarmonyPatch(typeof(Rigidbody), "set_isKinematic", new Type[] { typeof(bool) })]
 public sealed class Plugin : BasePlugin
 {
     const string Id = "SeiyaDev.DWNO.PhysicsFix";
-    const string Target = "Bubblesコリジョン";
-    static readonly List<Rigidbody> switched = new();
+    static readonly List<(Rigidbody body, CollisionDetectionMode original)> switched = new();
     static ManualLogSource log;
     static bool warned;
 
@@ -23,7 +22,7 @@ public sealed class Plugin : BasePlugin
     {
         log = Log;
         Harmony.CreateAndPatchAll(typeof(Plugin), Id);
-        log.LogInfo("Bubbles collision fix ready.");
+        log.LogInfo("Attack collision fix ready.");
     }
 
     // DigimonCollision.OnEnable switches to kinematic before Update releases
@@ -34,16 +33,24 @@ public sealed class Plugin : BasePlugin
         if (!__0) return;
         try
         {
-            if (!__instance || __instance.name != Target ||
-                __instance.collisionDetectionMode != CollisionDetectionMode.Continuous) return;
+            if (!__instance) return;
+            var mode = __instance.collisionDetectionMode;
+            if (mode != CollisionDetectionMode.Continuous &&
+                mode != CollisionDetectionMode.ContinuousDynamic) return;
             var parent = __instance.transform.parent;
-            if (!parent || parent.name != "DamageEffects") return;
-
-            switched.RemoveAll(body => !body);
-            __instance.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
-            if (!switched.Contains(__instance)) switched.Add(__instance);
+            if (!parent || parent.name != "DamageEffects")
+            {
 #if DEBUG_LOGS
-            log.LogInfo($"Bubbles id={__instance.GetInstanceID()} before kinematic: {__instance.collisionDetectionMode}");
+                log.LogInfo($"Outside DamageEffects: {parent?.name}/{__instance.name} mode={mode}");
+#endif
+                return;
+            }
+
+            switched.RemoveAll(entry => !entry.body || entry.body == __instance);
+            __instance.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            switched.Add((__instance, mode));
+#if DEBUG_LOGS
+            log.LogInfo($"{__instance.name} id={__instance.GetInstanceID()} before kinematic: {mode} -> {__instance.collisionDetectionMode}");
 #endif
         }
         catch (Exception ex) { Report(ex); }
@@ -53,14 +60,18 @@ public sealed class Plugin : BasePlugin
     [HarmonyPostfix]
     static void After(Rigidbody __instance, bool __0)
     {
-        if (switched.Count == 0) return;
+        if (__0 || switched.Count == 0) return;
         try
         {
-            if (!__instance || __instance.isKinematic || !switched.Remove(__instance)) return;
+            if (!__instance || __instance.isKinematic) return;
+            int index = switched.FindIndex(entry => entry.body == __instance);
+            if (index < 0) return;
+            var mode = switched[index].original;
+            switched.RemoveAt(index);
             if (__instance.collisionDetectionMode != CollisionDetectionMode.ContinuousSpeculative) return;
-            __instance.collisionDetectionMode = CollisionDetectionMode.Continuous;
+            __instance.collisionDetectionMode = mode;
 #if DEBUG_LOGS
-            log.LogInfo($"Bubbles id={__instance.GetInstanceID()} dynamic: {__instance.collisionDetectionMode}");
+            log.LogInfo($"{__instance.name} id={__instance.GetInstanceID()} dynamic: {__instance.collisionDetectionMode}");
 #endif
         }
         catch (Exception ex) { Report(ex); }
