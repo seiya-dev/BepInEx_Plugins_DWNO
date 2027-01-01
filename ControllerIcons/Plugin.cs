@@ -8,17 +8,18 @@ using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
+using Button = PadManager.BUTTON;
 using KeyKind = OptionData.KeyConfigDataKind;
 
 namespace ControllerIcons;
 
-[BepInPlugin(Id, "ControllerIcons", "1.0.2")]
+[BepInPlugin(Id, "ControllerIcons", "1.0.3")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed class Plugin : BasePlugin
 {
     const string Id = "SeiyaDev.DWNO.ControllerIcons";
     static ManualLogSource log;
-    static bool sony, failed;
+    static bool sony, swapConfirmCancel, failed;
     static Texture donor;
     static readonly Rect[] icons = new Rect[32];
     static readonly Dictionary<int, Font> processed = new();
@@ -33,6 +34,8 @@ public sealed class Plugin : BasePlugin
         var file = new ConfigFile(Path.Combine(Paths.ConfigPath, "ControllerIcons.cfg"), false);
         var setting = file.Bind("Interface", "Icons", "playstation",
             "Button icons: xbox, playstation, switch. Restart the game after changing this setting.");
+        var swap = file.Bind("Interface", "SwapConfirmCancel", false,
+            "Swap the bottom and right gamepad buttons and their prompts in playstation and switch modes. Restart the game after changing this setting.");
         file.Save();
         var mode = setting.Value.Trim().ToLowerInvariant();
         Log.LogInfo("Button icons: " + mode);
@@ -44,6 +47,12 @@ public sealed class Plugin : BasePlugin
         }
         Harmony.CreateAndPatchAll(typeof(PromptFixes), Id);
         if (mode == "xbox") return;
+        swapConfirmCancel = swap.Value;
+        if (swapConfirmCancel)
+        {
+            Harmony.CreateAndPatchAll(typeof(ConfirmCancelInput), Id);
+            Log.LogInfo("Swapped gamepad confirm and cancel buttons.");
+        }
         Harmony.CreateAndPatchAll(typeof(Plugin), Id);
         AddComponent<Loader>();
     }
@@ -90,10 +99,56 @@ public sealed class Plugin : BasePlugin
         }
     }
 
+    static class ConfirmCancelInput
+    {
+        static Button Swap(Button buttons)
+        {
+            const Button pair = Button.bOK | Button.bCANCEL;
+            var pressed = buttons & pair;
+            return pressed == Button.bOK || pressed == Button.bCANCEL ? buttons ^ pair : buttons;
+        }
+
+        static void SwapFrame(Pad.PadData frame)
+        {
+            var buttons = frame.button;
+            var mapped = Swap(buttons);
+            if (mapped != buttons) frame.button = mapped;
+        }
+
+        // Pad._Update polls Steam Input or Unity first. CROSS_U is the first
+        // keyboard/mouse poll, before their bits are merged into this frame.
+        [HarmonyPatch(typeof(Pad), nameof(Pad.CheckInputKeyMouse)), HarmonyPrefix]
+        static void BeforeKeyboard(Pad __instance, KeyKind __0)
+        {
+            if (__0 == KeyKind.CROSS_U)
+                SwapFrame(__instance.m_Buffer[__instance.m_CurBuffer]);
+        }
+
+        // Until keyboard setup, _Update skips the poll above. Compare raw
+        // gamepad frames, then map the resulting press, release and repeat bits.
+        [HarmonyPatch(typeof(Pad), nameof(Pad._Update)), HarmonyPrefix]
+        static void BeforeUpdate(Pad __instance, out Pad.PadData __state)
+        {
+            __state = __instance.m_isKeyboardInitialized ? null : __instance.m_Buffer[__instance.m_CurBuffer];
+            if (__state != null) SwapFrame(__state);
+        }
+
+        [HarmonyPatch(typeof(Pad), nameof(Pad._Update)), HarmonyPostfix]
+        static void AfterUpdate(Pad __instance, Pad.PadData __state)
+        {
+            if (__state == null) return;
+            SwapFrame(__state);
+            SwapFrame(__instance.m_Buffer[__instance.m_CurBuffer]);
+            __instance.m_ButtonTrigger = Swap(__instance.m_ButtonTrigger);
+            __instance.m_ButtonRelease = Swap(__instance.m_ButtonRelease);
+            __instance.m_ButtonRepeat = Swap(__instance.m_ButtonRepeat);
+        }
+    }
+
     // PC button positions in glyph order 24..27 are bottom, top, left, right.
     static int Source(int i) => i switch
     {
-        24 => 27, 27 => 24,
+        24 when !swapConfirmCancel => 27, 27 when !swapConfirmCancel => 24,
         25 when !sony => 26, 26 when !sony => 25,
         _ => i
     };
@@ -208,7 +263,8 @@ public sealed class Plugin : BasePlugin
                 // Always start from the original translation, even when reopening the panel.
                 string text = Language.GetString("panel_keyconfig_" + kind);
                 if (string.IsNullOrEmpty(text) || text == Language.error_mes) continue;
-                var button = buttons[i];
+                // PlayStation uses the remapped font. Switch uses literal A/B labels.
+                var button = buttons[!sony && swapConfirmCancel && i < 2 ? 1 - i : i];
                 string key = kind.ToString();
                 int pos = text.EndsWith(key, StringComparison.Ordinal) ? text.Length - key.Length :
                     text.StartsWith(key, StringComparison.Ordinal) ? 0 : -1;
