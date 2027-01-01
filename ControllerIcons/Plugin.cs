@@ -13,7 +13,7 @@ using KeyKind = OptionData.KeyConfigDataKind;
 
 namespace ControllerIcons;
 
-[BepInPlugin(Id, "ControllerIcons", "1.0.5")]
+[BepInPlugin(Id, "ControllerIcons", "1.0.6")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed class Plugin : BasePlugin
 {
@@ -86,23 +86,6 @@ public sealed class Plugin : BasePlugin
                     {
                         icons[i] = map[Source(i)];
                         if (icons[i].width <= 0) throw new InvalidDataException("Missing glyph " + i);
-                    }
-                    // Capture the PlayStation arrow before Prepare replaces the font atlases.
-                    if (!sony)
-                    {
-                        foreach (var other in fonts)
-                        {
-                            if (!other || other == font || other == Language.s_LocalizeFont18 ||
-                                other.name != font.name || !other.material) continue;
-                            var source = other.material.mainTexture;
-                            if (!source || !other.GetCharacterInfo((char)30, out var marker) ||
-                                marker.uv.width * source.width <= 90 ||
-                                !other.GetCharacterInfo((char)31, out var pad)) continue;
-                            try { switchArrow = ReadArrow(source, pad.uv); }
-                            catch (Exception ex) { log.LogWarning(ex.Message); }
-                            if (switchArrow != null) break;
-                        }
-                        if (switchArrow == null) log.LogWarning("Switch arrows unavailable. Using original direction labels.");
                     }
                     donor = texture;
                     donor.hideFlags |= HideFlags.DontUnloadUnusedAsset;
@@ -243,7 +226,6 @@ public sealed class Plugin : BasePlugin
     // Use the game's PC icon tags, which the patched font maps by button position.
     // The PC font renders these tags as A, B, X, Y, LB and RB on Xbox.
     static readonly string[] pcButtonTags = { "○", "×", "□", "△", "L", "R" };
-    static readonly string[] switchButtons = { "B", "A", "Y", "X", "L", "R" };
 
     static string StickCaption()
     {
@@ -297,11 +279,10 @@ public sealed class Plugin : BasePlugin
             var labels = __instance.m_itemTypeList;
             if (labels == null || labels.Count == 0) return;
             if (xbox && !UseXboxFont(Language.s_LocalizeFont18) && !UseXboxFont(Language.s_LocalizeFont)) return;
-            var buttons = IsSwitch ? switchButtons : pcButtonTags;
             int count = Math.Min(labels.Count, (int)KeyKind.MAX);
             string caption = null;
             captionFirst = false;
-            for (int i = 0; i < Math.Min(count, buttons.Length); i++)
+            for (int i = 0; i < Math.Min(count, pcButtonTags.Length); i++)
             {
                 var kind = (KeyKind)i;
                 // Always start from the original translation, even when reopening the panel.
@@ -323,10 +304,8 @@ public sealed class Plugin : BasePlugin
                         captionFirst = pos > 0;
                     }
                 }
-                // Only Switch uses literal face button labels.
-                var button = buttons[IsSwitch && swapConfirmCancel && i < 2 ? 1 - i : i];
-                if (!IsSwitch || kind == KeyKind.L || kind == KeyKind.R)
-                    button = Language.ReplaceButtonIcon("<icon>" + button + "</icon>");
+                // The atlas already accounts for the profile and SwapConfirmCancel.
+                var button = Language.ReplaceButtonIcon("<icon>" + pcButtonTags[i] + "</icon>");
                 labels[i] = noun.Insert(pos, button);
             }
 
@@ -339,9 +318,8 @@ public sealed class Plugin : BasePlugin
 
             // Use the same localized noun as the face buttons ("A Button",
             // "Botón A", "A-Taste", "Aボタン"). Keep the direction in the icon.
-            if (!IsSwitch || switchArrow != null)
-                for (int i = (int)KeyKind.CROSS_U; i <= (int)KeyKind.CROSS_R && i < count; i++)
-                    labels[i] = caption ?? "Button";
+            for (int i = (int)KeyKind.CROSS_U; i <= (int)KeyKind.CROSS_R && i < count; i++)
+                labels[i] = caption ?? "Button";
 
             activePanel = __instance;
             lastScroll = -1;
@@ -393,7 +371,6 @@ public sealed class Plugin : BasePlugin
                 text.rectTransform.anchoredPosition = new Vector2(0, text.rectTransform.anchoredPosition.y);
             }
             if (failed || kind < KeyKind.BACK || kind >= KeyKind.MAX) return;
-            if (kind >= KeyKind.CROSS_U && IsSwitch && switchArrow == null) return;
 
             if (!keyIcons.TryGetValue(kind, out var icon) || !icon)
                 keyIcons[kind] = icon = MakeKeyIcon(kind);
@@ -431,27 +408,28 @@ public sealed class Plugin : BasePlugin
     }
 
     // Pixel coordinates refer to the embedded 18-point controller atlas, bottom up.
-    static Color[] ReadArrow(Texture source, Rect pad)
-    {
-        // The up arrow occupies x=39..57, y=74..87 in the 96x96 D-pad.
-        var uv = new Rect(pad.x + pad.width * 39 / 96, pad.y + pad.height * 74 / 96,
-                          pad.width * 19 / 96, pad.height * 14 / 96);
-        var arrow = ReadPixels(source, uv, 19, 14);
-        // Check the white tip before using a font that may already have been replaced.
-        return arrow[9 * 19 + 9].g > 0.8f ? arrow : null;
-    }
-
     static void AddSwitchArrow(Color[] pixels, int width, int height, int dx, int dy)
     {
-        // Rotate the same arrow around the center of each cropped Switch button.
-        for (int y = -6; y <= 7; y++)
-        for (int x = -9; x <= 9; x++)
+        // Use the right arrow of the Switch stick itself. The PlayStation font
+        // is not guaranteed to be loaded when the Switch atlas becomes available.
+        if (switchArrow == null)
         {
-            var color = switchArrow[(y + 6) * 19 + x + 9];
-            if (color.g < 0.4f) continue; // Leave the dark PlayStation background behind.
-            int px = width / 2 + dy * x + dx * y;
-            int py = height / 2 - dx * x + dy * y;
-            pixels[py * width + px] = color;
+            var pair = icons[20];
+            var uv = new Rect(pair.x + pair.width * 76 / 100, pair.y + pair.height * 39 / 84,
+                              pair.width * 20 / 100, pair.height * 31 / 84);
+            switchArrow = ReadPixels(donor, uv, 13, 19);
+        }
+        for (int y = -9; y <= 9; y++)
+        for (int x = -5; x <= 7; x++)
+        {
+            var arrow = switchArrow[(y + 9) * 13 + x + 5];
+            if (arrow.a <= 0) continue;
+            int px = width / 2 + dx * x - dy * y;
+            int py = height / 2 + dy * x + dx * y;
+            int index = py * width + px;
+            var color = Color.Lerp(pixels[index], arrow, arrow.a);
+            color.a = pixels[index].a;
+            pixels[index] = color;
         }
     }
 
