@@ -13,7 +13,7 @@ using KeyKind = OptionData.KeyConfigDataKind;
 
 namespace ControllerIcons;
 
-[BepInPlugin(Id, "ControllerIcons", "1.0.6")]
+[BepInPlugin(Id, "ControllerIcons", "1.0.7")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed class Plugin : BasePlugin
 {
@@ -149,11 +149,10 @@ public sealed class Plugin : BasePlugin
         }
     }
 
-    // PC button positions in glyph order 24..27 are bottom, top, left, right.
+    // The top and left positions already match: 25 = triangle / Switch X, 26 = square / Switch Y.
     static int Source(int i) => i switch
     {
         24 when !swapConfirmCancel => 27, 27 when !swapConfirmCancel => 24,
-        25 when !sony => 26, 26 when !sony => 25,
         _ => i
     };
 
