@@ -8,10 +8,11 @@ using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
+using KeyKind = OptionData.KeyConfigDataKind;
 
 namespace ControllerIcons;
 
-[BepInPlugin(Id, "ControllerIcons", "1.0.0")]
+[BepInPlugin(Id, "ControllerIcons", "1.0.1")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed class Plugin : BasePlugin
 {
@@ -95,6 +96,271 @@ public sealed class Plugin : BasePlugin
         25 when !sony => 26, 26 when !sony => 25,
         _ => i
     };
+
+    // Latin American Spanish uses the square tag for Default instead of triangle.
+    // Correct only the displayed Key Config prompt, leaving the translation cache intact.
+    [HarmonyPatch(typeof(uOptionPanelCaption), "ChangeCaption"), HarmonyPostfix]
+    static void FixDefaultPrompt(uOptionPanelCaption __instance, uOptionPanelCaption.CaptionKind __0)
+    {
+        if (__0 != uOptionPanelCaption.CaptionKind.KEY_CONFIG || Language.GetLanguageFileCode() != "_ns") return;
+        var caption = __instance.m_Caption;
+        if (!caption || string.IsNullOrEmpty(caption.text)) return;
+        string square = Language.ReplaceButtonIcon("<icon>□</icon>");
+        string triangle = Language.ReplaceButtonIcon("<icon>△</icon>");
+        if (!string.IsNullOrEmpty(square) && !string.IsNullOrEmpty(triangle) && caption.text.Contains(square))
+            caption.text = caption.text.Replace(square, triangle);
+    }
+
+    // Key Config stores localized strings separately from the footer icons.
+    // Use the game's PC icon tags, which the patched font maps by button position.
+    static readonly string[] playStationButtons = { "○", "×", "□", "△", "L", "R" };
+    static readonly string[] switchButtons = { "B", "A", "Y", "X", "L", "R" };
+
+    static string StickCaption()
+    {
+        // The game only translates complete directions. Compare the two sides
+        // to find the noun in both "Left Stick" and "Stick gauche" word orders.
+        string left = Language.GetString("panel_keyconfig_LS_U");
+        string right = Language.GetString("panel_keyconfig_RS_U");
+        if (string.IsNullOrEmpty(left) || string.IsNullOrEmpty(right) ||
+            left == Language.error_mes || right == Language.error_mes) return "Stick";
+
+        left = left.TrimEnd('↑', ' ');
+        right = right.TrimEnd('↑', ' ');
+        // Japanese and Traditional Chinese attach L/R directly to the noun.
+        if (left.StartsWith("L", StringComparison.Ordinal) && right.StartsWith("R", StringComparison.Ordinal)
+            && left.Length > 1 && left.Substring(1) == right.Substring(1))
+            return left.Substring(1).Trim();
+
+        string[] words = right.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        foreach (string word in left.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            if (Array.IndexOf(words, word) >= 0) return word;
+        return "Stick";
+    }
+
+    [HarmonyPatch(typeof(uOptionKeyConfigPanelCommand), "enablePanel"), HarmonyPostfix]
+    [HarmonyAfter("SeiyaDev.DWNO.LanguageSwitcher")]
+    static void KeyLabels(uOptionKeyConfigPanelCommand __instance)
+    {
+        try
+        {
+            var labels = __instance.m_itemTypeList;
+            if (labels == null || labels.Count == 0) return;
+            var buttons = sony ? playStationButtons : switchButtons;
+            int count = Math.Min(labels.Count, (int)KeyKind.MAX);
+            string caption = null;
+            captionFirst = false;
+            for (int i = 0; i < Math.Min(count, buttons.Length); i++)
+            {
+                var kind = (KeyKind)i;
+                // Always start from the original translation, even when reopening the panel.
+                string text = Language.GetString("panel_keyconfig_" + kind);
+                if (string.IsNullOrEmpty(text) || text == Language.error_mes) continue;
+                var button = buttons[i];
+                string key = kind.ToString();
+                int pos = text.EndsWith(key, StringComparison.Ordinal) ? text.Length - key.Length :
+                    text.StartsWith(key, StringComparison.Ordinal) ? 0 : -1;
+                if (pos < 0) continue;
+                string noun = text.Remove(pos, key.Length);
+                // Match the native button order ("A Button" vs "Bouton A") on
+                // every open, including after an in-session language change.
+                if (caption == null)
+                {
+                    string label = noun.Trim();
+                    if (label.Length > 0)
+                    {
+                        caption = label;
+                        captionFirst = pos > 0;
+                    }
+                }
+                if (sony || kind == KeyKind.L || kind == KeyKind.R)
+                    button = Language.ReplaceButtonIcon("<icon>" + button + "</icon>");
+                labels[i] = noun.Insert(pos, button);
+            }
+
+            string stick = StickCaption();
+            // Keep the separator next to the icon, as in the game's "A-Taste".
+            hyphenated = !string.IsNullOrEmpty(caption) && (captionFirst ? caption[^1] : caption[0]) == '-';
+            if (hyphenated) stick = captionFirst ? stick + "-" : "-" + stick;
+            for (int i = (int)KeyKind.LS_U; i <= (int)KeyKind.RS_R && i < count; i++)
+                labels[i] = stick;
+
+            // Use the same localized noun as the face buttons ("A Button",
+            // "Botón A", "A-Taste", "Aボタン"). Keep the direction in the icon.
+            for (int i = (int)KeyKind.CROSS_U; i <= (int)KeyKind.CROSS_R && i < count; i++)
+                labels[i] = caption ?? "Button";
+
+            activePanel = __instance;
+            lastScroll = -1;
+            RefreshRows(__instance);
+        }
+        catch (Exception ex) { log.LogError(ex); }
+    }
+
+    static readonly Dictionary<KeyKind, Texture2D> keyIcons = new();
+    static uOptionKeyConfigPanelCommand activePanel;
+    static int lastScroll;
+    static bool captionFirst, hyphenated;
+
+    // Scrolling can rewrite the reused rows directly, bypassing SetHeadText.
+    [HarmonyPatch(typeof(uOptionKeyConfigPanelCommand), "LateUpdate"), HarmonyPostfix]
+    static void RefreshRows(uOptionKeyConfigPanelCommand __instance)
+    {
+        if (__instance != activePanel || !donor) return;
+        int scroll = __instance.m_scrollItemPos;
+        if (scroll == lastScroll) return;
+        var rows = __instance.m_items;
+        var labels = __instance.m_itemTypeList;
+        if (rows == null || rows.Count == 0 || labels == null) return;
+        lastScroll = scroll;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            int index = scroll + i;
+            if (index < 0 || index >= labels.Count) continue;
+            var row = rows[i];
+            if (!row || !row.m_HeadText) continue;
+            row.m_HeadText.text = labels[index];
+            KeyIcon(row, (KeyKind)index);
+        }
+    }
+
+    // Reuse a single image per visible row, including when scrolling back to A/B.
+    static void KeyIcon(uOptionKeyconfigPanelItem row, KeyKind kind)
+    {
+        const string name = "ControllerIconsKey";
+        try
+        {
+            var text = row.m_HeadText;
+            if (!text) return;
+            var parent = text.transform.parent;
+            var child = parent.Find(name);
+            if (child)
+            {
+                child.gameObject.SetActive(false);
+                text.enabled = true;
+                text.rectTransform.anchoredPosition = new Vector2(0, text.rectTransform.anchoredPosition.y);
+            }
+            if (failed || kind < KeyKind.BACK || kind >= KeyKind.MAX) return;
+
+            if (!keyIcons.TryGetValue(kind, out var icon) || !icon)
+                keyIcons[kind] = icon = MakeKeyIcon(kind);
+            RawImage image;
+            if (child) image = child.GetComponent<RawImage>();
+            else
+            {
+                var obj = new GameObject(name, Il2CppInterop.Runtime.Il2CppType.Of<RectTransform>());
+                obj.layer = text.gameObject.layer;
+                obj.transform.SetParent(parent, false);
+                image = obj.AddComponent<RawImage>();
+                image.raycastTarget = false;
+            }
+            image.texture = icon;
+            float scale = kind >= KeyKind.CROSS_U ? 1.65f : kind >= KeyKind.LS_U ? 1.2f : 1.8f;
+            image.rectTransform.sizeDelta = new Vector2(icon.width, icon.height) * scale;
+            image.rectTransform.anchoredPosition = Vector2.zero;
+            image.gameObject.SetActive(true);
+            // Reserve the widest icon in each group so the captions stay aligned.
+            text.enabled = kind >= KeyKind.LS_U;
+            if (text.enabled)
+            {
+                float gap = hyphenated ? 0f : 20f;
+                float iconColumn = kind >= KeyKind.CROSS_U ? 66f : sony ? 102f : 82f;
+                var rect = text.rectTransform;
+                float width = text.preferredWidth * rect.localScale.x;
+                float textSide = captionFirst ? -1f : 1f;
+                // Align narrow icons to the hyphen so it stays close in every direction.
+                float inset = hyphenated ? iconColumn - image.rectTransform.sizeDelta.x : 0f;
+                image.rectTransform.anchoredPosition = new Vector2(-textSide * (width + gap - inset) / 2f, 0);
+                rect.anchoredPosition = new Vector2(textSide * (iconColumn + gap) / 2f, rect.anchoredPosition.y);
+            }
+        }
+        catch (Exception ex) { log.LogError(ex); }
+    }
+
+    // Pixel coordinates refer to the embedded 18-point controller atlas, bottom up.
+    static Color[] ButtonPixels(int code, int w, int h)
+    {
+        var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+        try
+        {
+            Read(donor, icons[code], tex, 0, 0, w, h);
+            return tex.GetPixels();
+        }
+        finally { UnityEngine.Object.Destroy(tex); }
+    }
+
+    static Texture2D MakeKeyIcon(KeyKind kind)
+    {
+        int width, height;
+        Color[] pixels;
+        if (kind == KeyKind.BACK || kind == KeyKind.START)
+        {
+            // SL / ST are the minus / plus buttons on Switch. The "+" tag is the D-pad.
+            width = 100;
+            height = 60;
+            pixels = ButtonPixels(kind == KeyKind.BACK ? 29 : 28, width, height);
+        }
+        else
+        {
+            // The three groups have the same order: up, down, left, right.
+            int direction = ((int)kind - (int)KeyKind.LS_U) % 4;
+            int dx = direction == 2 ? -1 : direction == 3 ? 1 : 0;
+            int dy = direction == 0 ? 1 : direction == 1 ? -1 : 0;
+            if (kind >= KeyKind.CROSS_U)
+            {
+                width = height = 96;
+                pixels = ButtonPixels(31, width, height);
+                // Split along the diagonal gaps to preserve the pointed inner edges.
+                for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++)
+                {
+                    float u = x - (sony ? 46.5f : 47.5f), v = y - 49.5f;
+                    if (dx*u + dy*v <= Math.Abs(dx*v - dy*u)) pixels[y*width+x] = Color.clear;
+                }
+            }
+            else
+            {
+                width = height = 112;
+                pixels = new Color[width * height];
+                var stick = ButtonPixels(kind < KeyKind.RS_U ? 18 : 19, 80, 84);
+                for (int y = 0; y < 84; y++)
+                    Array.Copy(stick, y*80, pixels, (y+12)*width+12, 80);
+
+                // Take just the right arrow of the horizontal pair. Rotate the arrow
+                // around the stick, keeping the L/R lettering upright and unobscured.
+                var pair = ButtonPixels(20, 100, 84);
+                int lift = sony && dx < 0 ? 22 : dx != 0 ? 9 : 0;
+                for (int i = 0; i < 20; i++)
+                for (int j = -15; j <= 15; j++)
+                {
+                    int x = 56 + dx*(24+i) - dy*j;
+                    int y = 56 + dy*(24+i) + dx*j + lift;
+                    pixels[y*width+x] = pair[(54+j)*100 + (sony ? 72 : 76) + i];
+                }
+            }
+        }
+
+        // Center the visible artwork, excluding the surrounding font padding.
+        int left = width, bottom = height, right = -1, top = -1;
+        for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
+        {
+            if (pixels[y*width+x].a < .1f) continue;
+            left = Math.Min(left, x); right = Math.Max(right, x);
+            bottom = Math.Min(bottom, y); top = Math.Max(top, y);
+        }
+        if (right < left) throw new InvalidDataException("Empty Key Config icon: " + kind);
+        int w = right-left+3, h = top-bottom+3;
+        var cropped = new Color[w*h];
+        for (int y = bottom; y <= top; y++)
+            Array.Copy(pixels, y*width+left, cropped, (y-bottom+1)*w+1, w-2);
+        var result = new Texture2D(w, h, TextureFormat.RGBA32, false);
+        result.name = "ControllerIcons_" + kind;
+        result.wrapMode = TextureWrapMode.Clamp;
+        result.SetPixels(cropped);
+        result.Apply(false, true);
+        return result;
+    }
 
     static Rect[] Glyphs(Font font)
     {
