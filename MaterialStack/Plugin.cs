@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using DropArray = Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<uint>;
 using System.Collections.Generic;
 using BepInEx;
@@ -22,7 +23,16 @@ public sealed class Plugin : BasePlugin
     public override void Load()
     {
         logger = Log;
-        Harmony.CreateAndPatchAll(typeof(Plugin), Id);
+        var roll = FindMaterialRoll();
+        if (roll == null)
+        {
+            Log.LogError("No unique PickMaterial callback found. MaterialStack disabled.");
+            return;
+        }
+        var harmony = new Harmony(Id);
+        harmony.Patch(roll, new HarmonyMethod(typeof(Plugin), nameof(BeginRoll)),
+            new HarmonyMethod(typeof(Plugin), nameof(FinishRoll)));
+        harmony.PatchAll(typeof(Plugin));
         Log.LogInfo($"MaterialStack 1.0.1 loaded (stack size {StackSize})");
     }
 
@@ -182,9 +192,10 @@ public sealed class Plugin : BasePlugin
     [HarmonyPatch(typeof(ItemStorageData), "GetItemListKindBit",
         new Type[] { typeof(Storage), typeof(ParameterItemData.KindIndexBit) })]
     [HarmonyPostfix]
-    private static void FilterDrops(ItemStorageData __instance, Storage __0, ParameterItemData.KindIndexBit __1)
+    private static void FilterDrops(ItemStorageData __instance, Storage __0, ParameterItemData.KindIndexBit __1, Bag __result)
     {
         if (rolling == null || __0 != Storage.MATERIAL || (int)__1 != 32) return;
+        pickupBuffer = __result;
         var panel = rolling;
         rolling = null;
         try
@@ -229,54 +240,45 @@ public sealed class Plugin : BasePlugin
     private static void ResetPending()
     {
         rolling = gathering = null;
+        pickupBuffer = null;
         attemptsBefore = 0;
         estimatingYield = false;
         pending.Clear();
     }
 
-    // SaveItemList copies only the first capacity entries. Merge the pickup
-    // buffer BEFORE that copy, otherwise the game discards its trailing items.
-    [HarmonyPatch(typeof(ItemStorageData), "SaveItemList",
-        new Type[] { typeof(Storage), typeof(Bag) },
-        new ArgumentType[] { ArgumentType.Normal, ArgumentType.Ref })]
-    [HarmonyPrefix]
-    private static bool BeforePickup(ItemStorageData __instance, Storage __0, ref Bag __1)
+    // Shops and ordinary pickups also call SaveItemList(ref List<ItemData>).
+    // Leave that shared native method untouched. Only the material callback
+    // appends drops to this temporary list, then copies up to the bag limit.
+    [ThreadStatic] private static Bag pickupBuffer;
+
+    // IL2CPP can renumber the closure and its callback between builds.
+    private static MethodInfo FindMaterialRoll()
     {
-        if (__0 != Storage.MATERIAL || __1 == null) return true;
-        int capacity = __instance.GetTypeMaxNum(Storage.MATERIAL);
-        if (capacity <= 0 || capacity > SavedSlots || __1.Count <= capacity) return true;
-        var input = new Slot[__1.Count];
-        for (int i = 0; i < input.Length; i++)
+        const BindingFlags visibility = BindingFlags.Public | BindingFlags.NonPublic;
+        MethodInfo match = null;
+        foreach (var type in typeof(uItemPickPanel).GetNestedTypes(visibility))
+        foreach (var method in type.GetMethods(visibility | BindingFlags.Instance | BindingFlags.DeclaredOnly))
         {
-            var item = __1[i];
-            if (item == null || item.m_itemNum < 0 ||
-                (item.m_itemID == Slot.Empty) != (item.m_itemNum == 0)) return true;
-            input[i] = new Slot(item.m_itemID, item.m_itemNum);
+            if (!method.Name.StartsWith("_PickMaterial_b__", StringComparison.Ordinal) ||
+                method.ReturnType != typeof(void) || method.GetParameters().Length != 0) continue;
+            if (match != null) return null;
+            match = method;
         }
-        var packed = Pack(input, StackSize);
-        if (packed[capacity].Id != Slot.Empty)
-        {
-            logger.LogWarning("Material batch exceeds bag capacity. Keeping the original bag.");
-            return false;
-        }
-        var replacement = new Bag();
-        foreach (var slot in packed)
-        {
-            if (slot.Id == Slot.Empty) break;
-            replacement.Add(new ItemData(slot.Id, slot.Count));
-        }
-        __1 = replacement;
-        return true;
+        return match;
     }
 
-    // Resource nodes commit a whole list. Wait until the game has copied it.
-    [HarmonyPatch(typeof(ItemStorageData), "SaveItemList",
-        new Type[] { typeof(Storage), typeof(Bag) },
-        new ArgumentType[] { ArgumentType.Normal, ArgumentType.Ref })]
-    [HarmonyPostfix]
-    private static void AfterPickup(ItemStorageData __instance, Storage __0)
+    private static void BeginRoll()
     {
-        if (__0 == Storage.MATERIAL) Apply(__instance);
+        rolling = null;
+        pickupBuffer = null;
+    }
+
+    private static void FinishRoll()
+    {
+        var buffer = pickupBuffer;
+        pickupBuffer = null;
+        rolling = null;
+        if (buffer != null) Apply(StorageData.m_ItemStorageData, pickup: buffer);
     }
 
     // Scripted grants use the single-item overload with index -1.
@@ -284,7 +286,8 @@ public sealed class Plugin : BasePlugin
     [HarmonyPostfix]
     private static void AfterGrant(ItemStorageData __instance, ItemData __0, int __1)
     {
-        if (__1 == -1 && __0 != null && __0.m_itemNum > 0)
+        if (__1 == -1 && __0 != null && __0.m_itemNum > 0 &&
+            ParameterItemData.GetParam(__0.m_itemID)?.IsKindMaterial() == true)
             Apply(__instance, __0.m_itemID);
     }
 
@@ -306,7 +309,7 @@ public sealed class Plugin : BasePlugin
         return !Apply(__instance, __0.m_itemID, __1);
     }
 
-    private static bool Apply(ItemStorageData storage, uint target = Slot.Empty, int remove = 0)
+    private static bool Apply(ItemStorageData storage, uint target = Slot.Empty, int remove = 0, Bag pickup = null)
     {
         try
         {
@@ -314,7 +317,9 @@ public sealed class Plugin : BasePlugin
             if (tables == null || tables.Length <= (int)Storage.MATERIAL) return false;
             var bag = tables[(int)Storage.MATERIAL];
             if (bag == null || bag.Count == 0 || bag.Count > SavedSlots) return false;
-            var rows = new ItemData[bag.Count];
+            int capacity = pickup == null ? bag.Count : storage.GetTypeMaxNum(Storage.MATERIAL);
+            if (capacity <= 0 || capacity > bag.Count) return false;
+            var rows = new ItemData[capacity];
             var before = new Slot[rows.Length];
             bool found = target == Slot.Empty;
             for (int i = 0; i < rows.Length; i++)
@@ -328,7 +333,26 @@ public sealed class Plugin : BasePlugin
                 if (id == target && (remove == 0 || count > 1)) found = true;
             }
             if (!found || (remove > 0 && target == Slot.Empty)) return false;
-            Slot[] after = Pack(before, StackSize, target, remove);
+            // The game already committed the first capacity entries. Only
+            // recover the tail that did not fit before stacking.
+            var input = before;
+            if (pickup != null && pickup.Count > capacity)
+            {
+                input = new Slot[pickup.Count];
+                before.CopyTo(input, 0);
+                for (int i = capacity; i < input.Length; i++)
+                {
+                    var item = pickup[i];
+                    if (item == null || item.m_itemNum <= 0 || item.m_itemID == Slot.Empty) return false;
+                    input[i] = new Slot(item.m_itemID, item.m_itemNum);
+                }
+            }
+            Slot[] after = Pack(input, StackSize, target, remove);
+            if (after.Length > capacity && after[capacity].Id != Slot.Empty)
+            {
+                logger.LogWarning("Material batch exceeds bag capacity.");
+                return false;
+            }
             int k = 0;
             try
             {
