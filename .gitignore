@@ -1,4 +1,5 @@
 _ReleaseBuild
+_DebugBuild
 Backups
 *.dll
 *.cfg

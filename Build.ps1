@@ -1,9 +1,17 @@
 #Requires -Version 7.2
 param(
     [string] $Repository = $PSScriptRoot,
-    [string] $Output = (Join-Path $Repository '_ReleaseBuild')
+    [string] $Output,
+    [switch] $DebugLogs
 )
 $ErrorActionPreference = 'Stop'
+if (!$Output) {
+    $Output = Join-Path $Repository $(if ($DebugLogs) { '_DebugBuild' } else { '_ReleaseBuild' })
+}
+$parseOptions = [Microsoft.CodeAnalysis.CSharp.CSharpParseOptions]::Default
+if ($DebugLogs) {
+    $parseOptions = $parseOptions.WithPreprocessorSymbols([string[]]@('DEBUG_LOGS'))
+}
 $envFile = Join-Path $Repository '.env'
 $gamePath = ''
 if (Test-Path -LiteralPath $envFile -PathType Leaf) {
@@ -29,7 +37,7 @@ $gamePath = (Resolve-Path -LiteralPath $gamePath).Path
 $b = Join-Path $GamePath 'BepInEx'
 Add-Type -Path "$b/core/Mono.Cecil.dll"
 $files = Get-ChildItem "$b/interop/UnityEngine.*.dll", "$b/interop/Il2Cppmscorlib.dll",
-    "$b/interop/Il2CppSystem.dll", "$b/interop/Assembly-CSharp.dll", "$GamePath/dotnet/*.dll",
+    "$b/interop/Il2CppSystem.dll", "$b/interop/Assembly-CSharp.dll", "$b/interop/Assembly-CSharp-firstpass.dll", "$GamePath/dotnet/*.dll",
     "$b/core/0Harmony.dll", "$b/core/BepInEx.Core.dll", "$b/core/BepInEx.Unity.IL2CPP.dll",
     "$b/core/Il2CppInterop.Runtime.dll"
 $refs = foreach ($file in $files) {
@@ -48,7 +56,7 @@ foreach ($project in Get-ChildItem "$Repository/*/*.csproj" -File) {
     if ($name -ne $project.BaseName -or $version -notmatch '^\d+\.\d+\.\d+$') { throw $project.FullName }
     $sources = foreach ($file in Get-ChildItem -LiteralPath $project.DirectoryName -Filter '*.cs' -File | Sort-Object Name) {
         [Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree]::ParseText(
-            (Get-Content -LiteralPath $file.FullName -Raw), $null, $file.Name)
+            (Get-Content -LiteralPath $file.FullName -Raw), $parseOptions, $file.Name)
     }
     $metadata = @"
 [assembly:System.Reflection.AssemblyVersion("$version.0")]
