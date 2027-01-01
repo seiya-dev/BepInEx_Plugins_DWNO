@@ -14,7 +14,7 @@ using UnityEngine.UI;
 
 namespace LanguageSwitcher;
 
-[BepInPlugin(Id, "LanguageSwitcher", "1.0.4")]
+[BepInPlugin(Id, "LanguageSwitcher", "1.0.5")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed class Plugin : BasePlugin
 {
@@ -68,7 +68,7 @@ public sealed class Plugin : BasePlugin
         var path = Path.Combine(Paths.ConfigPath, "LanguageSwitcher.cfg");
         var old = Path.Combine(Paths.ConfigPath, Id + ".cfg");
         if (!File.Exists(path) && File.Exists(old)) File.Move(old, path);
-        var config = new ConfigFile(path, false, new BepInPlugin(Id, "LanguageSwitcher", "1.0.4"));
+        var config = new ConfigFile(path, false, new BepInPlugin(Id, "LanguageSwitcher", "1.0.5"));
         preference = config.Bind("Interface", "TextLanguage", "Steam",
             "Text language selected in Options. Steam follows the client.");
         int index = Array.FindIndex(Languages, l => l.Name == preference.Value);
@@ -162,8 +162,22 @@ public sealed class Plugin : BasePlugin
 
     [HarmonyPatch(typeof(uOptionPanelCommand), "enablePanel")]
     [HarmonyPostfix]
-    static void FitPanel(uOptionPanelCommand __instance)
+    static void FitPanel(uOptionPanelCommand __instance, bool __0)
     {
+        // enablePanel selects the first item before Unity lays out the extra row.
+        // The shared cursor ignores layout, so sync it once after the rows move.
+        var rows = __instance.m_items;
+        if (__0 && rows != null && rows.Count > 0 && rows[0])
+        {
+            var first = rows[0];
+            var parent = first.transform.parent;
+            var cursor = first.m_headCursor;
+            if (parent && cursor && cursor.transform.parent == parent && parent.Find(Row))
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(parent.GetComponent<RectTransform>());
+                cursor.transform.localPosition = first.transform.localPosition;
+            }
+        }
         foreach (var loc in __instance.GetComponentsInChildren<TextLocalize>(true))
             AutoFit(loc);
     }
@@ -241,6 +255,14 @@ public sealed class Plugin : BasePlugin
     static string startupSuffix;
     static Font initialLarge, initialSmall;
     static Font japaneseLarge, japaneseSmall;
+
+    // Managed references alone do not keep Unity assets alive between menu refreshes.
+    static void KeepFonts(Font large, Font small)
+    {
+        if (large) large.hideFlags |= HideFlags.DontUnloadUnusedAsset;
+        if (small) small.hideFlags |= HideFlags.DontUnloadUnusedAsset;
+    }
+
     // Graphics stores translated options in-place during Setup. Rebuild them
     // from the prefab keys, since a short string such as "ON" is ambiguous.
     static readonly string[] GraphicsTitles = {
@@ -400,7 +422,19 @@ public sealed class Plugin : BasePlugin
                 if (elapsed >= closeAt + 2f) Release();
                 return;
             }
-            if (!done && elapsed > 15f) { Fail(new TimeoutException("Language loading timed out")); return; }
+            if (!done && elapsed > 15f)
+            {
+                var missing = new List<string>();
+                if (!loading) missing.Add("opening animation");
+                else
+                {
+                    if (!large || !small) missing.Add("font/fotbmp" + (code == 22 ? "" : Language.GetLanguageFileCode((SystemLanguage)code)));
+                    foreach (var name in replace.Values)
+                        if (!loaded.ContainsKey(name) && !startup.ContainsKey(name)) missing.Add(name);
+                }
+                Fail(new TimeoutException("Language loading timed out: " + string.Join(", ", missing)));
+                return;
+            }
             if (Time.realtimeSinceStartup < nextStep) return;
             if (done) Close();
             else if (!loading) Begin();
@@ -454,6 +488,21 @@ public sealed class Plugin : BasePlugin
                 startupSuffix = original;
                 initialLarge = Language.s_LocalizeFont;
                 initialSmall = Language.s_LocalizeFont18;
+                if (Language.IsJapanese && (!initialLarge || !initialSmall))
+                {
+                    // A Japanese startup can use the menu's own fonts. Only take
+                    // fonts bound to this menu, never similarly named controller assets.
+                    foreach (var label in panel.GetComponentsInChildren<Text>(true))
+                    {
+                        var font = label.font;
+                        if (!font) continue;
+                        if (!initialLarge && font.name == "FOTBMP-NewRodinPro-M_27") initialLarge = font;
+                        if (!initialSmall && font.name == "FOTBMP-NewRodinPro-M_18") initialSmall = font;
+                        if (initialLarge && initialSmall) break;
+                    }
+                }
+                KeepFonts(initialLarge, initialSmall);
+                logger.LogInfo($"Startup fonts: {(initialLarge ? initialLarge.name : "missing")}, {(initialSmall ? initialSmall.name : "missing")}");
             }
             if (original == startupSuffix)
                 foreach (var key in replace.Keys) startup[key] = Language.m_language[key];
@@ -553,7 +602,12 @@ public sealed class Plugin : BasePlugin
                 Language.s_LocalizeFont18 = oldSmall;
                 throw;
             }
-            if (code == 22) { japaneseLarge = large; japaneseSmall = small; }
+            if (code == 22)
+            {
+                japaneseLarge = large;
+                japaneseSmall = small;
+                KeepFonts(large, small);
+            }
             try { Refresh(old, oldLarge, oldSmall); }
             catch (Exception ex) { logger.LogWarning(ex); }
             Finish();
