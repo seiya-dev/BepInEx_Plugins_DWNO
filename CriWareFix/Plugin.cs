@@ -6,7 +6,7 @@ using Object = UnityEngine.Object;
 
 namespace CriWareFix;
 
-[BepInPlugin(Id, "CriWareFix", "1.0.1")]
+[BepInPlugin(Id, "CriWareFix", "1.0.2")]
 [BepInProcess("Digimon World Next Order.exe")]
 [HarmonyPatch(typeof(Object), nameof(Object.DontDestroyOnLoad), new System.Type[] { typeof(Object) })]
 public sealed class Plugin : BasePlugin
@@ -17,7 +17,7 @@ public sealed class Plugin : BasePlugin
     {
         var harmony = Harmony.CreateAndPatchAll(typeof(Plugin), Id);
         Log.LogInfo("DontDestroyOnLoad guard ready.");
-        DigSoundGuard.Install(harmony, Log);
+        MaterialSoundFix.Install(harmony, Log);
 #if DEBUG_LOGS
         AudioTrace.Install(harmony, Log);
         Log.LogInfo("3D SE diagnostics enabled.");

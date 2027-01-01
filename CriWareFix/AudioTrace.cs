@@ -1,6 +1,6 @@
 #if DEBUG_LOGS
 using System;
-using static CriWareFix.DigSoundGuard;
+using static CriWareFix.MaterialSoundFix;
 using BepInEx.Logging;
 using HarmonyLib;
 
@@ -14,7 +14,7 @@ internal static class AudioTrace
     internal static void Install(Harmony harmony, ManualLogSource logger)
     {
         log = logger;
-        DigSoundGuard.PatchEffect(harmony, new[] { typeof(string) },
+        MaterialSoundFix.PatchEffect(harmony, new[] { typeof(string) },
             new HarmonyMethod(typeof(AudioTrace), nameof(NamedEffect)));
     }
 
