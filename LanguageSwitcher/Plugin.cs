@@ -14,7 +14,7 @@ using UnityEngine.UI;
 
 namespace LanguageSwitcher;
 
-[BepInPlugin(Id, "LanguageSwitcher", "1.0.3")]
+[BepInPlugin(Id, "LanguageSwitcher", "1.0.4")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed class Plugin : BasePlugin
 {
@@ -68,7 +68,7 @@ public sealed class Plugin : BasePlugin
         var path = Path.Combine(Paths.ConfigPath, "LanguageSwitcher.cfg");
         var old = Path.Combine(Paths.ConfigPath, Id + ".cfg");
         if (!File.Exists(path) && File.Exists(old)) File.Move(old, path);
-        var config = new ConfigFile(path, false, new BepInPlugin(Id, "LanguageSwitcher", "1.0.3"));
+        var config = new ConfigFile(path, false, new BepInPlugin(Id, "LanguageSwitcher", "1.0.4"));
         preference = config.Bind("Interface", "TextLanguage", "Steam",
             "Text language selected in Options. Steam follows the client.");
         int index = Array.FindIndex(Languages, l => l.Name == preference.Value);
@@ -371,7 +371,10 @@ public sealed class Plugin : BasePlugin
 
         public uOptionPanel panel;
         bool loading, done, closing, locked;
-        float closeAt;
+        const float DialogPause = 0.5f;
+        float nextStep = float.PositiveInfinity, closeAt;
+        Text messageLabel;
+        Font nextMessageFont;
 
         public void Open()
         {
@@ -384,6 +387,9 @@ public sealed class Plugin : BasePlugin
             var window = panel.m_messageWindow;
             window.SetMessage(ProgressMessage(), (uCommonMessageWindow.Pos)(-1));
             window.SetButtonActive((uCommonMessageWindow.ButtonType)0, false);
+            messageLabel = window.m_label;
+            // Follow Audio Language's animation and pauses on either side of the load.
+            panel.StartCoroutine(panel.waitAnimation((Action)(() => nextStep = Time.realtimeSinceStartup + DialogPause)));
         }
 
         public void Tick()
@@ -395,8 +401,9 @@ public sealed class Plugin : BasePlugin
                 return;
             }
             if (!done && elapsed > 15f) { Fail(new TimeoutException("Language loading timed out")); return; }
-            if (!loading && !done && elapsed >= 0.35f) Begin();
-            if (done && elapsed >= 0.9f) Close();
+            if (Time.realtimeSinceStartup < nextStep) return;
+            if (done) Close();
+            else if (!loading) Begin();
         }
 
         void Close()
@@ -417,6 +424,7 @@ public sealed class Plugin : BasePlugin
             if (pending != this) return;
             pending = null;
             if (row && locked && row.m_command) row.m_command.EnableInput = true;
+            if (messageLabel && nextMessageFont) messageLabel.font = nextMessageFont;
             if (row) Draw(row);
         }
 
@@ -555,12 +563,10 @@ public sealed class Plugin : BasePlugin
             done = true;
             selected = next;
             current = Array.FindIndex(Languages, l => l.Code == code);
-            // Finish runs in the same frame as Refresh, before the dialog closes.
             if (row) Draw(row);
             preference.Value = Languages[next].Name;
             if (!panel || !panel.m_messageWindow) Release();
-            else if (panel.m_messageWindow.m_label)
-                panel.m_messageWindow.m_label.text = ActiveLabels.Label + "\n" + DisplayName();
+            else nextStep = Time.realtimeSinceStartup + DialogPause;
             logger.LogInfo("Active language: " + Language.GetLanguageFileCode());
         }
         public void Fail(Exception ex)
@@ -618,9 +624,12 @@ public sealed class Plugin : BasePlugin
                 if (!fixedFont && (localizedFont || size == 18 || size == 27))
                 {
                     bool useSmall = size == 18 || (size != 27 && font && (font == oldSmall || font.name.Contains("_18")));
-                    text.font = useSmall ? small : large;
+                    // Keep the original message readable until the closing animation ends.
+                    if (text == messageLabel) nextMessageFont = useSmall ? small : large;
+                    else text.font = useSmall ? small : large;
                     fonts++;
                 }
+                if (text == messageLabel) continue;
                 if (row && text.transform.IsChildOf(row.transform)) continue;
                 string value = Translate(text.text);
                 string key = loc ? loc.m_languageCode : saved?.key;
