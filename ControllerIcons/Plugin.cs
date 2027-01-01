@@ -13,7 +13,7 @@ using KeyKind = OptionData.KeyConfigDataKind;
 
 namespace ControllerIcons;
 
-[BepInPlugin(Id, "ControllerIcons", "1.0.4")]
+[BepInPlugin(Id, "ControllerIcons", "1.0.5")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed class Plugin : BasePlugin
 {
@@ -22,7 +22,7 @@ public sealed class Plugin : BasePlugin
     static bool sony, xbox, swapConfirmCancel, failed;
     static Texture donor;
     static Color[] switchArrow;
-    static Color[] xboxPad;
+    static bool IsSwitch => !sony && !xbox;
     static readonly Rect[] icons = new Rect[32];
     static readonly Dictionary<int, Font> processed = new();
     // Multiple menus embed the same font. Share its rendered texture across instances.
@@ -241,7 +241,8 @@ public sealed class Plugin : BasePlugin
 
     // Key Config stores localized strings separately from the footer icons.
     // Use the game's PC icon tags, which the patched font maps by button position.
-    static readonly string[] playStationButtons = { "○", "×", "□", "△", "L", "R" };
+    // The PC font renders these tags as A, B, X, Y, LB and RB on Xbox.
+    static readonly string[] pcButtonTags = { "○", "×", "□", "△", "L", "R" };
     static readonly string[] switchButtons = { "B", "A", "Y", "X", "L", "R" };
 
     static string StickCaption()
@@ -277,11 +278,16 @@ public sealed class Plugin : BasePlugin
         static void Scroll(uOptionKeyConfigPanelCommand __instance) => RefreshRows(__instance);
     }
 
-    static Color[] ReadXboxPad(Font font)
+    static bool UseXboxFont(Font font)
     {
-        if (!font || !font.material || !font.material.mainTexture ||
-            !font.GetCharacterInfo((char)31, out var pad) || pad.uv.width <= 0) return null;
-        return ReadPixels(font.material.mainTexture, pad.uv, 96, 96);
+        if (!font || !font.material || !font.material.mainTexture) return false;
+        var map = Glyphs(font);
+        // Key Config reads the two sticks, their arrows, Start, Back and the D-pad.
+        foreach (int i in new[] { 18, 19, 20, 28, 29, 31 })
+            if (map[i].width <= 0 || map[i].height <= 0) return false;
+        Array.Copy(map, icons, map.Length);
+        donor = font.material.mainTexture;
+        return true;
     }
 
     static void KeyLabels(uOptionKeyConfigPanelCommand __instance)
@@ -290,12 +296,8 @@ public sealed class Plugin : BasePlugin
         {
             var labels = __instance.m_itemTypeList;
             if (labels == null || labels.Count == 0) return;
-            if (xbox)
-            {
-                xboxPad ??= ReadXboxPad(Language.s_LocalizeFont18) ?? ReadXboxPad(Language.s_LocalizeFont);
-                if (xboxPad == null) return;
-            }
-            var buttons = sony ? playStationButtons : switchButtons;
+            if (xbox && !UseXboxFont(Language.s_LocalizeFont18) && !UseXboxFont(Language.s_LocalizeFont)) return;
+            var buttons = IsSwitch ? switchButtons : pcButtonTags;
             int count = Math.Min(labels.Count, (int)KeyKind.MAX);
             string caption = null;
             captionFirst = false;
@@ -321,27 +323,23 @@ public sealed class Plugin : BasePlugin
                         captionFirst = pos > 0;
                     }
                 }
-                if (xbox) continue;
-                // PlayStation uses the remapped font. Switch uses literal A/B labels.
-                var button = buttons[!sony && swapConfirmCancel && i < 2 ? 1 - i : i];
-                if (sony || kind == KeyKind.L || kind == KeyKind.R)
+                // Only Switch uses literal face button labels.
+                var button = buttons[IsSwitch && swapConfirmCancel && i < 2 ? 1 - i : i];
+                if (!IsSwitch || kind == KeyKind.L || kind == KeyKind.R)
                     button = Language.ReplaceButtonIcon("<icon>" + button + "</icon>");
                 labels[i] = noun.Insert(pos, button);
             }
 
             // Keep the separator next to the icon, as in the game's "A-Taste".
             hyphenated = !string.IsNullOrEmpty(caption) && (captionFirst ? caption[^1] : caption[0]) == '-';
-            if (!xbox)
-            {
-                string stick = StickCaption();
-                if (hyphenated) stick = captionFirst ? stick + "-" : "-" + stick;
-                for (int i = (int)KeyKind.LS_U; i <= (int)KeyKind.RS_R && i < count; i++)
-                    labels[i] = stick;
-            }
+            string stick = StickCaption();
+            if (hyphenated) stick = captionFirst ? stick + "-" : "-" + stick;
+            for (int i = (int)KeyKind.LS_U; i <= (int)KeyKind.RS_R && i < count; i++)
+                labels[i] = stick;
 
             // Use the same localized noun as the face buttons ("A Button",
             // "Botón A", "A-Taste", "Aボタン"). Keep the direction in the icon.
-            if (xbox || sony || switchArrow != null)
+            if (!IsSwitch || switchArrow != null)
                 for (int i = (int)KeyKind.CROSS_U; i <= (int)KeyKind.CROSS_R && i < count; i++)
                     labels[i] = caption ?? "Button";
 
@@ -360,7 +358,7 @@ public sealed class Plugin : BasePlugin
     // Scrolling can rewrite the reused rows directly, bypassing SetHeadText.
     static void RefreshRows(uOptionKeyConfigPanelCommand __instance)
     {
-        if (__instance != activePanel || (!xbox && !donor)) return;
+        if (__instance != activePanel || !donor) return;
         int scroll = __instance.m_scrollItemPos;
         if (scroll == lastScroll) return;
         var rows = __instance.m_items;
@@ -395,8 +393,7 @@ public sealed class Plugin : BasePlugin
                 text.rectTransform.anchoredPosition = new Vector2(0, text.rectTransform.anchoredPosition.y);
             }
             if (failed || kind < KeyKind.BACK || kind >= KeyKind.MAX) return;
-            if (xbox && kind < KeyKind.CROSS_U) return;
-            if (kind >= KeyKind.CROSS_U && !xbox && !sony && switchArrow == null) return;
+            if (kind >= KeyKind.CROSS_U && IsSwitch && switchArrow == null) return;
 
             if (!keyIcons.TryGetValue(kind, out var icon) || !icon)
                 keyIcons[kind] = icon = MakeKeyIcon(kind);
@@ -420,7 +417,7 @@ public sealed class Plugin : BasePlugin
             if (text.enabled)
             {
                 float gap = hyphenated ? 0f : 20f;
-                float iconColumn = kind >= KeyKind.CROSS_U ? 66f : sony ? 102f : 82f;
+                float iconColumn = kind >= KeyKind.CROSS_U ? 66f : IsSwitch ? 82f : 102f;
                 var rect = text.rectTransform;
                 float width = text.preferredWidth * rect.localScale.x;
                 float textSide = captionFirst ? -1f : 1f;
@@ -492,7 +489,7 @@ public sealed class Plugin : BasePlugin
             if (kind >= KeyKind.CROSS_U)
             {
                 width = height = 96;
-                pixels = xbox ? (Color[])xboxPad.Clone() : ButtonPixels(31, width, height);
+                pixels = ButtonPixels(31, width, height);
                 // Split along the diagonal gaps to preserve the pointed inner edges.
                 for (int y = 0; y < height; y++)
                 for (int x = 0; x < width; x++)
@@ -512,13 +509,13 @@ public sealed class Plugin : BasePlugin
                 // Take just the right arrow of the horizontal pair. Rotate the arrow
                 // around the stick, keeping the L/R lettering upright and unobscured.
                 var pair = ButtonPixels(20, 100, 84);
-                int lift = sony && dx < 0 ? 22 : dx != 0 ? 9 : 0;
+                int lift = !IsSwitch && dx < 0 ? 22 : dx != 0 ? 9 : 0;
                 for (int i = 0; i < 20; i++)
                 for (int j = -15; j <= 15; j++)
                 {
                     int x = 56 + dx*(24+i) - dy*j;
                     int y = 56 + dy*(24+i) + dx*j + lift;
-                    pixels[y*width+x] = pair[(54+j)*100 + (sony ? 72 : 76) + i];
+                    pixels[y*width+x] = pair[(54+j)*100 + (IsSwitch ? 76 : 72) + i];
                 }
             }
         }
@@ -537,7 +534,7 @@ public sealed class Plugin : BasePlugin
         var cropped = new Color[w*h];
         for (int y = bottom; y <= top; y++)
             Array.Copy(pixels, y*width+left, cropped, (y-bottom+1)*w+1, w-2);
-        if (!xbox && !sony && kind >= KeyKind.CROSS_U)
+        if (IsSwitch && kind >= KeyKind.CROSS_U)
             AddSwitchArrow(cropped, w, h, dx, dy);
         var result = new Texture2D(w, h, TextureFormat.RGBA32, false);
         result.name = "ControllerIcons_" + kind;
