@@ -8,7 +8,7 @@ using Object = UnityEngine.Object;
 
 namespace ExtendedStatus;
 
-[BepInPlugin("SeiyaDev.DWNO.ExtendedStatus", "ExtendedStatus", "1.0.3")]
+[BepInPlugin("SeiyaDev.DWNO.ExtendedStatus", "ExtendedStatus", "1.0.4")]
 [BepInProcess("Digimon World Next Order.exe")]
 [BepInIncompatibility("Yashajin.DWNO.ShowHiddenParameters")]
 public sealed class Plugin : BasePlugin
@@ -21,8 +21,6 @@ public sealed class Plugin : BasePlugin
     }
 
     const string TableName = "ExtendedStatusPanel";
-    // History already has the localized caption for the same actions, including Square/X.
-    const uint HistoryToggleCaption = 2688650950u;
     static bool showTable = true;
 
     [HarmonyPatch(typeof(uPartnerPanel), "PanelChange"), HarmonyPostfix]
@@ -30,7 +28,7 @@ public sealed class Plugin : BasePlugin
     {
         if (__0 != uPartnerPanel.State.Status) return;
         var caption = __instance.m_CaptionPanel;
-        if (caption) caption.SetCaption(HistoryToggleCaption);
+        if (caption) caption.SetCaption(Loc.HistoryToggleCaption);
     }
 
     [HarmonyPatch(typeof(uPartnerStatusPanel), "InputCheck"), HarmonyPostfix]
@@ -49,55 +47,14 @@ public sealed class Plugin : BasePlugin
         CriSoundManager.PlayCommonSe(showTable ? "S_001" : "S_002");
     }
 
-    // Labels follow the current game language on every status refresh.
-    static string[] FallbackLabels(int language) => language switch
-    {
-        22 => new[] { "勝利数", "育成ミス", "誕生から", "残り寿命", "進化年齢まで", "ボーナス", "食事", "日", "素質" },
-        14 => new[] { "Victoires", "EE", "Temps vécu", "Vie restante", "Âge évol. dans", "Bonus", "Repas", "j", "Potentiel" },
-        15 => new[] { "Siege", "TV", "Lebenszeit", "Restzeit", "Bis Evo-Alter", "Bonus", "Essen", "T", "Potenzial" },
-        21 => new[] { "Vittorie", "AF", "Età esatta", "Vita residua", "Età evo. tra", "Bonus", "Cibo", "g", "Potenziale" },
-        34 or 42 => new[] { "Victorias", "EF", "Edad exacta", "Vida restante", "Edad evo. en", "Bonificación", "Comida", "d", "Potencial" },
-        28 => new[] { "Vitórias", "FT", "Idade exata", "Vida restante", "Idade evo. em", "Bônus", "Comida", "d", "Potencial" },
-        23 => new[] { "승리 수", "육성 실수", "생존 시간", "남은 수명", "진화 연령까지", "Bonus", "음식", "일", "자질" },
-        41 => new[] { "勝利次數", "培育失誤", "出生時間", "剩餘壽命", "距進化年齡", "Bonus", "食物", "天", "資質" },
-        _ => new[] { "Wins", "TF", "Age", "Lifespan", "Evo. age in", "Bonus", "Food", "d", "Diathesis" }
-    };
-
-    static string Localized(uint key, string fallback)
-    {
-        if (Language.m_language == null || !Language.m_language.ContainsKey("lang_common"))
-            return fallback;
-        string text = Language.GetString(key);
-        return string.IsNullOrWhiteSpace(text) || text == Language.error_mes ? fallback : text.Trim();
-    }
-
-    static string[] Labels(int language)
-    {
-        var labels = FallbackLabels(language);
-        labels[0] = Localized(2697085159, labels[0]);
-        labels[2] = Localized(2289634461, labels[2]);
-        labels[1] = Localized(3853522995, labels[1]);
-        if (language is 22 or 23 or 41)
-            labels[3] = Localized(1161907960, labels[3]);
-        // The Japanese table also spells this heading in English.
-        if (language != 22) labels[5] = Localized(4284048867u, labels[5]);
-        return labels;
-    }
-
     // PartnerCtrl.CheckEvolution compares minutes since birth with this stage table.
     // Reaching the threshold only clears the age requirement.
     static readonly int[] EvolutionAgeMinutes = { 180, 720, 5760, 10080, 15840, 20160 };
 
-    static string UntilEvolutionAge(int stage, float age, string day)
+    static string UntilEvolutionAge(int stage, float age)
     {
-        if ((uint)stage >= EvolutionAgeMinutes.Length) return "-";
-        return Duration(MathF.Ceiling(EvolutionAgeMinutes[stage] - age), day);
-    }
-
-    static string Duration(float minutes, string day)
-    {
-        int n = Math.Max(0, (int)minutes);
-        return $"{n / 1440}{day} {n / 60 % 24:00}:{n % 60:00}";
+        if ((uint)stage >= EvolutionAgeMinutes.Length) return Loc.Dash;
+        return Loc.Duration(MathF.Ceiling(EvolutionAgeMinutes[stage] - age));
     }
 
     static T Copy<T>(T template, Transform parent, string key) where T : Component
@@ -157,11 +114,11 @@ public sealed class Plugin : BasePlugin
             panel.raycastTarget = false;
             panel.rectTransform.anchoredPosition = new Vector2(923, -364);
             panel.rectTransform.sizeDelta = new Vector2(1000, 312);
-            var labels = Labels((int)Language.systemLaungage);
-            var countdown = UntilEvolutionAge(data.m_defaultData?.m_growth ?? -1, p.m_time_from_birth, labels[7]);
+            var labels = Loc.Details;
+            var countdown = UntilEvolutionAge(data.m_defaultData?.m_growth ?? -1, p.m_time_from_birth);
             string[] details = {
                 p.m_battleWin.ToString(), p.m_trainingFailure.ToString(),
-                Duration(p.m_time_from_birth, labels[7]), Duration(p.m_lifetime, labels[7]), countdown };
+                Loc.Duration(p.m_time_from_birth), Loc.Duration(p.m_lifetime), countdown };
             int[] diathesis = { p.m_diathesisHp, p.m_diathesisMp, p.m_diathesisForcefulness,
                 p.m_diathesisRobustness, p.m_diathesisCleverness, p.m_diathesisRapidity };
             // These fields also carry inherited bonuses after rebirth.
@@ -169,11 +126,7 @@ public sealed class Plugin : BasePlugin
                 p.m_chipRobustness, p.m_chipCleverness, p.m_chipRapidity };
             int[] meals = { p.m_mealCorrectionHp, p.m_mealCorrectionMp, p.m_mealCorrectionForcefulness,
                 p.m_mealCorrectionRobustness, p.m_mealCorrectionVleverness, p.m_mealCorrectionRapidity };
-            string[] stats = {
-                Localized(2678514476, "HP"), Localized(2678514477, "MP"),
-                Localized(2678514478, "STR"), Localized(2678514479, "STA"),
-                Localized(2678514472, "WIS"), Localized(2678514473, "SPD")
-            };
+            var stats = Loc.Stats;
             var cyan = new Color(.45f, .94f, 1f, 1f);
             const float statCenter = 473f;
             void Cell(string key, string text, float x, float y, float width, bool right, bool center = false, float maxHeight = 29f, float maxScale = 1.12f)
@@ -253,9 +206,9 @@ public sealed class Plugin : BasePlugin
                 return true;
             }
 
-            Cell("Diathesis", labels[8], 529, 45, 128, true);
-            Cell("Bonus", labels[5], 662, 45, 133, true);
-            Cell("Food", labels[6], 800, 45, 133, true);
+            Cell("Diathesis", Loc.Diathesis, 529, 45, 128, true);
+            Cell("Bonus", Loc.Bonus, 662, 45, 133, true);
+            Cell("Food", Loc.Food, 800, 45, 133, true);
             for (int i = 0; i < details.Length; i++)
             {
                 int y = 51 + i * 45;
