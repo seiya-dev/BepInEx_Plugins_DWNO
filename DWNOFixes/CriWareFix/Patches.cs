@@ -21,7 +21,7 @@ internal static class Patches
         plugin.Log.LogInfo("DontDestroyOnLoad guard ready.");
         MaterialSoundFix.Install(harmony, plugin.Log);
         harmony.PatchAll(typeof(VoiceLimit));
-#if DEBUG_LOGS
+#if DEBUG_LOGS && TRACE_3D_SE
         AudioTrace.Install(harmony, plugin.Log);
         plugin.Log.LogInfo("3D SE diagnostics enabled.");
 #endif

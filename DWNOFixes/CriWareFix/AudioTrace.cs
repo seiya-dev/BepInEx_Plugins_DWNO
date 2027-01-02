@@ -1,4 +1,4 @@
-#if DEBUG_LOGS
+#if DEBUG_LOGS && TRACE_3D_SE
 using System;
 using static DWNOFixes.CriWareFix.MaterialSoundFix;
 using BepInEx.Logging;

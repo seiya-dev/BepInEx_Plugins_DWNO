@@ -5,7 +5,7 @@ using HarmonyLib;
 
 namespace DWNOFixes;
 
-[BepInPlugin(Id, "DWNOFixes", "1.0.0")]
+[BepInPlugin(Id, "DWNOFixes", "1.0.1")]
 [BepInProcess("Digimon World Next Order.exe")]
 [BepInDependency(CriWare, BepInDependency.DependencyFlags.SoftDependency)]
 [BepInDependency(FootPrint, BepInDependency.DependencyFlags.SoftDependency)]
@@ -25,24 +25,25 @@ public sealed class Plugin : BasePlugin
         Install(FootPrint, FootPrintFix.Patches.Install);
         Install(Physics, PhysicsFix.Patches.Install);
         Install(Shader, ShaderFix.Patches.Install);
+        Install(Id + ".CursorFix", CursorFix.Patches.Install);
     }
 
     // Load standalone plugins first so an old DLL cannot double-patch a method.
-    void Install(string legacyId, Action<Harmony, BasePlugin> install)
+    void Install(string patchId, Action<Harmony, BasePlugin> install)
     {
-        if (IL2CPPChainloader.Instance.Plugins.ContainsKey(legacyId))
+        if (IL2CPPChainloader.Instance.Plugins.ContainsKey(patchId))
         {
-            Log.LogWarning($"Skipping {legacyId} because its standalone plugin is loaded.");
+            Log.LogWarning($"Skipping {patchId} because its standalone plugin is loaded.");
             return;
         }
 
         try
         {
-            install(new Harmony(legacyId), this);
+            install(new Harmony(patchId), this);
         }
         catch (Exception ex)
         {
-            Log.LogError($"Failed to initialize {legacyId}. {ex}");
+            Log.LogError($"Failed to initialize {patchId}. {ex}");
         }
     }
 }

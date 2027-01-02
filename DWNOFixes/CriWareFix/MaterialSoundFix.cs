@@ -44,7 +44,7 @@ internal static class MaterialSoundFix
         {
             if (!__instance || !__instance._use3dPositioning) return true;
             var cue = __instance._cueName;
-#if DEBUG_LOGS
+#if DEBUG_LOGS && TRACE_3D_SE
             AudioTrace.Record(__instance, cue);
 #endif
             if (cue != "S_094" || __instance._cueSheet != "SE" ||
