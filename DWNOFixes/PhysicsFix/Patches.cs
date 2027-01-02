@@ -25,6 +25,8 @@ public static class Patches
         log.LogInfo("NavMesh stop, ResetPath and partner placement guards ready.");
 #if DEBUG_LOGS
         harmony.PatchAll(typeof(NavigationTrace));
+        harmony.PatchAll(typeof(DarkSpiritTrace));
+        log.LogInfo("Dark Spirit lifecycle diagnostics enabled.");
 #endif
     }
 
@@ -166,6 +168,59 @@ public static class Patches
     }
 
 #if DEBUG_LOGS
+    // OnDestroy clears m_rigidBody. Keep only IDs so a disabled or destroyed
+    // projectile can still be matched to the Rigidbody setter logs.
+    static class DarkSpiritTrace
+    {
+        static readonly Dictionary<int, int> bodies = new();
+        static bool traceWarned;
+
+        [HarmonyPostfix, HarmonyPatch(typeof(DigimonCollision), "OnEnable")]
+        static void Enabled(DigimonCollision __instance) => Record(__instance, "OnEnable");
+
+        [HarmonyPrefix, HarmonyPatch(typeof(DigimonCollision), "OnCollisionEnter")]
+        static void Hit(DigimonCollision __instance, Collision __0) => Record(__instance, "OnCollisionEnter", __0);
+
+        [HarmonyPrefix, HarmonyPatch(typeof(DigimonCollision), "Disappearance")]
+        static void Vanishing(DigimonCollision __instance) => Record(__instance, "Disappearance");
+
+        [HarmonyPrefix, HarmonyPatch(typeof(DigimonCollision), "OnDisable")]
+        static void Disabled(DigimonCollision __instance) => Record(__instance, "OnDisable");
+
+        [HarmonyPrefix, HarmonyPatch(typeof(DigimonCollision), "OnDestroy")]
+        static void Destroyed(DigimonCollision __instance) => Record(__instance, "OnDestroy");
+
+        static void Record(DigimonCollision effect, string action, Collision hit = null)
+        {
+            try
+            {
+                int component = effect.GetInstanceID();
+                if (action == "OnEnable")
+                {
+                    var rb = effect.m_rigidBody;
+                    if (!rb || !rb.name.StartsWith("Dark Spirit", StringComparison.Ordinal)) return;
+                    bodies[component] = rb.GetInstanceID();
+                }
+                if (!bodies.TryGetValue(component, out int id)) return;
+                if (action == "OnDestroy") bodies.Remove(component);
+
+                var body = effect.m_rigidBody;
+                string state = body
+                    ? $"kinematic={body.isKinematic} mode={body.collisionDetectionMode} pending={switched.Exists(entry => entry.body == body)}"
+                    : "body=gone";
+                string target = hit != null && hit.gameObject ? $" hit={hit.gameObject.name}" : "";
+                log.LogInfo($"Dark Spirit id={id} {action} frame={Time.frameCount} {state} " +
+                    $"delay={effect.m_enableTime:F3} life={effect.m_life:F3}{target}");
+            }
+            catch (Exception ex)
+            {
+                if (traceWarned) return;
+                traceWarned = true;
+                log.LogWarning($"Dark Spirit trace failed on {action}: {ex.Message}");
+            }
+        }
+    }
+
     static class NavigationTrace
     {
         static int samples;
@@ -232,7 +287,7 @@ public static class Patches
             __instance.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
             switched.Add((__instance, mode));
 #if DEBUG_LOGS
-            log.LogInfo($"{__instance.name} id={__instance.GetInstanceID()} before kinematic: {mode} -> {__instance.collisionDetectionMode}");
+            log.LogInfo($"{__instance.name} id={__instance.GetInstanceID()} before kinematic: {mode} -> {__instance.collisionDetectionMode} frame={Time.frameCount}");
 #endif
         }
         catch (Exception ex) { Report(ex); }
@@ -253,7 +308,7 @@ public static class Patches
             if (__instance.collisionDetectionMode != CollisionDetectionMode.ContinuousSpeculative) return;
             __instance.collisionDetectionMode = mode;
 #if DEBUG_LOGS
-            log.LogInfo($"{__instance.name} id={__instance.GetInstanceID()} dynamic: {__instance.collisionDetectionMode}");
+            log.LogInfo($"{__instance.name} id={__instance.GetInstanceID()} dynamic: {__instance.collisionDetectionMode} frame={Time.frameCount}");
 #endif
         }
         catch (Exception ex) { Report(ex); }
