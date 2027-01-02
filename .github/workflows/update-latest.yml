@@ -1,0 +1,27 @@
+name: Update latest tag
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-latest-tag
+  cancel-in-progress: false
+
+jobs:
+  update-tag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Point latest at the current main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          # A queued or retried run may belong to an older push.
+          repo="repos/$GITHUB_REPOSITORY/git"
+          sha=$(gh api "$repo/ref/heads/main" --jq '.object.sha')
+          gh api --method PATCH "$repo/refs/tags/latest" -f sha="$sha" -F force=true --silent
+          echo "Updated latest to $sha"
