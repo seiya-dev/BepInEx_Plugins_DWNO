@@ -3,8 +3,8 @@
   <PropertyGroup>
     <TargetFramework>net6.0</TargetFramework>
     <AssemblyName>DWNOFixes</AssemblyName>
-    <Description>Fixes for audio, object persistence, footprints, physics, navigation and rendering in Digimon World Next Order</Description>
-    <Version>1.0.2</Version>
+    <Description>Fixes attack collisions, BoxCollider sizes, partner navigation, footprints, audio, UI, rendering and cursor capture.</Description>
+    <Version>1.0.3</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <LangVersion>latest</LangVersion>
     <RestoreAdditionalProjectSources>

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using BepInEx.Logging;
 using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -20,6 +21,7 @@ public static class Patches
         log = plugin.Log;
         harmony.PatchAll(typeof(Patches));
         log.LogInfo("Attack collision fix ready.");
+        harmony.PatchAll(typeof(BundleColliders));
         plugin.AddComponent<PartnerRecovery>();
         harmony.PatchAll(typeof(Navigation));
         log.LogInfo("NavMesh stop, ResetPath and partner placement guards ready.");
@@ -28,6 +30,26 @@ public static class Patches
         harmony.PatchAll(typeof(DarkSpiritTrace));
         log.LogInfo("Dark Spirit lifecycle diagnostics enabled.");
 #endif
+    }
+
+    // Fix serialized sizes before Unity creates the physics shapes.
+    static class BundleColliders
+    {
+        [HarmonyPrefix, HarmonyPatch(typeof(AssetBundle), nameof(AssetBundle.LoadFromMemoryAsync),
+            new Type[] { typeof(Il2CppStructArray<byte>) })]
+        static void BeforeLoad(Il2CppStructArray<byte> __0)
+        {
+            if (__0 == null) return;
+            try
+            {
+                var asset = BoxColliderFix.Apply(__0.AsSpan());
+#if DEBUG_LOGS
+                if (asset != null)
+                    log.LogInfo($"Corrected negative BoxCollider sizes in {asset}.");
+#endif
+            }
+            catch (Exception ex) { Report(ex); }
+        }
     }
 
     // Only retry enables that we deferred. Let the game keep full control
