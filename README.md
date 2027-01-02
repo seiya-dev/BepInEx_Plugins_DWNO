@@ -4,25 +4,25 @@ Personal BepInEx plugins for Digimon World: Next Order
 
 ## Plugins
 
-| Plugin | Description |
-| --- | --- |
-| [AgumonGigaShop](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/AgumonGigaShop-1.0.2.dll) 1.0.2 | Makes all items in Agumon's expanded shop available year-round in Floatia. |
-| [BigStats](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/BigStats-1.2.1.dll) 1.2.1 | Raises the HP and MP caps to 999,999 and the STR, STA, WIS and SPD caps to 99,999. |
-| [BlackGatomonFastTrade](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/BlackGatomonFastTrade-1.0.2.dll) 1.0.2 | BlackGatomon buys complete pirate sets in batches and takes the entire stack when you select an individual item. The dialogue shows the total Bit earned. |
-| [ControllerIcons](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/ControllerIcons-1.1.1.dll) 1.1.1 | Set Icons to playstation (default), switch or xbox in BepInEx/config/ControllerIcons.cfg. Enable SwapConfirmCancel to confirm with Circle on PlayStation or A on Switch. Restart the game after changing settings. |
-| [DWNOFixes](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/DWNOFixes-1.0.1.dll) 1.0.1 | Fixes audio and UI object issues, footprint errors, attack collisions, partner navigation, shader errors and missing scripts on light probe objects. CursorFix prevents the game from locking or hiding the mouse cursor while its window is out of focus, including at startup. |
-| [EvolutionDelay](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/EvolutionDelay-1.0.0.dll) 1.0.0 | Adds a one-hour in-game cooldown between automatic digivolutions for each partner. |
-| [ExtendedStatus](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/ExtendedStatus-1.0.4.dll) 1.0.4 | Shows hidden stats, bonuses, remaining lifespan, and time until the minimum digivolution age on the Partner Status screen. |
-| [FieldGuidePlus](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/FieldGuidePlus-1.0.0.dll) 1.0.0 | Shows defeated Digimon you have yet to raise in grayscale in the Field Guide. |
-| [InstantConstruction](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/InstantConstruction-1.0.0.dll) 1.0.0 | Finishes town building upgrades immediately. |
-| [LanguageSwitcher](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/LanguageSwitcher-1.0.6.dll) 1.0.6 | Adds a Text Language option to System Settings so you can switch the interface language without restarting. Japanese is available in the language list. |
-| [MaterialStack](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/MaterialStack-1.0.2.dll) 1.0.2 | Stacks up to 999 identical materials per slot in the material bag. |
-| [NoFatigue](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/NoFatigue-1.0.1.dll) 1.0.1 | Keeps both partners at zero fatigue, including after training and battles. |
-| [OfflineDimensionalBox](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/OfflineDimensionalBox-1.0.5.dll) 1.0.5 | Keeps gifts, prize exchange and daily quests available offline. Prize rotation and daily quests use the local date. |
-| [SleepSave](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/SleepSave-1.0.1.dll) 1.0.1 | Adds Sleep + Save to the Care and Camp menus. A successful sleep saves the game to a separate fourth slot. |
-| [TrainingBonus](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/TrainingBonus-1.0.0.dll) 1.0.0 | Makes every slot on the training roulette a winning slot. |
-| [TrainingGearExp](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/TrainingGearExp-1.0.0.dll) 1.0.0 | Replaces training equipment progress bars with current and required EXP. Shows MAX at the highest level. |
-| [UnifiedInventory](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/UnifiedInventory-1.0.2.dll) 1.0.2 | Shows Normal, Ingredient and Digivolution together in Items. Keeps separate Ingredient, Material and Valuable tabs. |
+| Plugin |  | Description |
+| --- | --- | --- |
+| [AgumonGigaShop](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/AgumonGigaShop-1.0.2.dll) | 1.0.2 | Makes all items in Agumon's expanded shop available year-round in Floatia. |
+| [BigStats](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/BigStats-1.2.1.dll) | 1.2.1 | Raises the HP and MP caps to 999,999 and the STR, STA, WIS and SPD caps to 99,999. |
+| [BlackGatomonFastTrade](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/BlackGatomonFastTrade-1.0.2.dll) | 1.0.2 | BlackGatomon buys complete pirate sets in batches and takes the entire stack when you select an individual item. The dialogue shows the total Bit earned. |
+| [ControllerIcons](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/ControllerIcons-1.1.1.dll) | 1.1.1 | Set Icons to playstation (default), switch or xbox in BepInEx/config/ControllerIcons.cfg. Enable SwapConfirmCancel to confirm with Circle on PlayStation or A on Switch. Restart the game after changing settings. |
+| [DWNOFixes](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/DWNOFixes-1.0.1.dll) | 1.0.1 | Fixes audio and UI object issues, footprint errors, attack collisions, partner navigation, shader errors and missing scripts on light probe objects. CursorFix prevents the game from locking or hiding the mouse cursor while its window is out of focus, including at startup. |
+| [EvolutionDelay](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/EvolutionDelay-1.0.0.dll) | 1.0.0 | Adds a one-hour in-game cooldown between automatic digivolutions for each partner. |
+| [ExtendedStatus](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/ExtendedStatus-1.0.4.dll) | 1.0.4 | Shows hidden stats, bonuses, remaining lifespan, and time until the minimum digivolution age on the Partner Status screen. |
+| [FieldGuidePlus](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/FieldGuidePlus-1.0.0.dll) | 1.0.0 | Shows defeated Digimon you have yet to raise in grayscale in the Field Guide. |
+| [InstantConstruction](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/InstantConstruction-1.0.0.dll) | 1.0.0 | Finishes town building upgrades immediately. |
+| [LanguageSwitcher](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/LanguageSwitcher-1.0.6.dll) | 1.0.6 | Adds a Text Language option to System Settings so you can switch the interface language without restarting. Japanese is available in the language list. |
+| [MaterialStack](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/MaterialStack-1.0.2.dll) | 1.0.2 | Stacks up to 999 identical materials per slot in the material bag. |
+| [NoFatigue](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/NoFatigue-1.0.1.dll) | 1.0.1 | Keeps both partners at zero fatigue, including after training and battles. |
+| [OfflineDimensionalBox](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/OfflineDimensionalBox-1.0.5.dll) | 1.0.5 | Keeps gifts, prize exchange and daily quests available offline. Prize rotation and daily quests use the local date. |
+| [SleepSave](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/SleepSave-1.0.1.dll) | 1.0.1 | Adds Sleep + Save to the Care and Camp menus. A successful sleep saves the game to a separate fourth slot. |
+| [TrainingBonus](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/TrainingBonus-1.0.0.dll) | 1.0.0 | Makes every slot on the training roulette a winning slot. |
+| [TrainingGearExp](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/TrainingGearExp-1.0.0.dll) | 1.0.0 | Replaces training equipment progress bars with current and required EXP. Shows MAX at the highest level. |
+| [UnifiedInventory](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/UnifiedInventory-1.0.2.dll) | 1.0.2 | Shows Normal, Ingredient and Digivolution together in Items. Keeps separate Ingredient, Material and Valuable tabs. |
 
 ## Installation
 
