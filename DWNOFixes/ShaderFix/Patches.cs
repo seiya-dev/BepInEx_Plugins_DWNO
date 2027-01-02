@@ -1,34 +1,34 @@
 using System;
 using System.IO;
-using BepInEx;
 using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using UnityEngine;
 
-namespace ShaderFix;
+namespace DWNOFixes.ShaderFix;
 
-[BepInPlugin(Id, "ShaderFix", "1.0.1")]
-[BepInProcess("Digimon World Next Order.exe")]
-public sealed class Plugin : BasePlugin
+internal static class Patches
 {
-    const string Id = "SeiyaDev.DWNO.ShaderFix";
     static volatile bool terrainReady;
     static BepInEx.Logging.ManualLogSource logger;
 
-    public override void Load()
+    internal static void Install(Harmony harmony, BasePlugin plugin)
     {
-        logger = Log;
-        Harmony.CreateAndPatchAll(typeof(Plugin), Id);
+        logger = plugin.Log;
+        harmony.PatchAll(typeof(Patches));
+#if DEBUG_LOGS
         logger.LogInfo("Terrain/Utilities diagnostics enabled.");
+#endif
     }
 
+#if DEBUG_LOGS
     [HarmonyPatch(typeof(AssetBundleManager), "_LoadAssetBundle", new Type[] { typeof(string) }), HarmonyPrefix]
     static void TraceMapRequest(string __0)
     {
         if (__0?.StartsWith("map/scene/", StringComparison.OrdinalIgnoreCase) == true)
             logger.LogInfo($"Map request {__0} at {DateTime.Now:HH:mm:ss.fff}");
     }
+#endif
 
     [HarmonyPatch(typeof(AssetBundle), nameof(AssetBundle.LoadFromMemoryAsync),
         new Type[] { typeof(Il2CppStructArray<byte>) }), HarmonyPrefix]
@@ -39,10 +39,20 @@ public sealed class Plugin : BasePlugin
         {
             if (__0.Length != OutlineBundle.BundleLength)
             {
+                var map = ProbeCleanup.Apply(__0.AsSpan());
+                if (map != null)
+                {
+#if DEBUG_LOGS
+                    logger.LogInfo($"Removed missing script from probes in {map}.");
+#endif
+                    return;
+                }
                 if (!terrainReady) return;
                 TerrainPreload.Apply(__0.AsSpan(), out string diagnostic);
+#if DEBUG_LOGS
                 if (diagnostic != null)
                     logger.LogInfo($"Terrain/Utilities at {DateTime.Now:HH:mm:ss.fff} - {diagnostic}");
+#endif
                 return;
             }
             terrainReady = false;

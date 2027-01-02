@@ -1,25 +1,21 @@
 using System;
-using BepInEx;
 using BepInEx.Logging;
 using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
 using Il2CppInterop.Runtime;
 
-namespace FootPrintFix;
+namespace DWNOFixes.FootPrintFix;
 
-[BepInPlugin(Id, "FootPrintFix", "1.0.0")]
-[BepInProcess("Digimon World Next Order.exe")]
 [HarmonyPatch(typeof(UnitCtrlBase), "PlayFootPrintEffect")]
-public sealed class Plugin : BasePlugin
+internal static class Patches
 {
-    const string Id = "SeiyaDev.DWNO.FootPrintFix";
     static ManualLogSource log;
     static bool reported;
 
-    public override void Load()
+    internal static void Install(Harmony harmony, BasePlugin plugin)
     {
-        log = Log;
-        Harmony.CreateAndPatchAll(typeof(Plugin), Id);
+        log = plugin.Log;
+        harmony.PatchAll(typeof(Patches));
         log.LogInfo("Footprint guard ready.");
     }
 

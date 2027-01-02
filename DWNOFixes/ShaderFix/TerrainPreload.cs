@@ -3,7 +3,7 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Security.Cryptography;
 
-namespace ShaderFix;
+namespace DWNOFixes.ShaderFix;
 
 internal static class TerrainPreload
 {
@@ -50,6 +50,7 @@ internal static class TerrainPreload
         [12821036] = new(129544, 132172, 381, 132736, 3, "D83168023CC615333E7AC257F32DC8C51F8CE3F689DBDC5213A1F5A3ECEDC995"), // map_9905
     };
 
+#if DEBUG_LOGS
     private static readonly byte[] MapMarker = System.Text.Encoding.ASCII.GetBytes("BuildPlayer-map_");
 
     private static readonly byte[] MapPath = System.Text.Encoding.ASCII.GetBytes("map/scene/map_");
@@ -66,21 +67,28 @@ internal static class TerrainPreload
         while (n < suffix.Length && (suffix[n] == '_' || (suffix[n] >= '0' && suffix[n] <= '9'))) n++;
         return "map_" + System.Text.Encoding.ASCII.GetString(suffix[..n]).TrimEnd('_');
     }
+#endif
 
     internal static bool Apply(Span<byte> bundle, out string diagnostic)
     {
+#if DEBUG_LOGS
         string name = MapName(bundle);
+        string label = $"{name ?? "Unknown bundle"} ({bundle.Length} bytes)";
+#endif
         diagnostic = null;
         if (!Maps.TryGetValue(bundle.Length, out var map))
         {
-            if (name != null) diagnostic = $"{name} ({bundle.Length} bytes) skipped, no matching layout.";
+#if DEBUG_LOGS
+            if (name != null) diagnostic = $"{label} skipped, no matching layout.";
+#endif
             return false;
         }
-        string label = $"{name ?? "Unknown bundle"} ({bundle.Length} bytes)";
         int end = map.Material + 12;
         if (Convert.ToHexString(SHA256.HashData(bundle[..end])) != map.Hash)
         {
+#if DEBUG_LOGS
             diagnostic = $"{label} skipped, checksum mismatch.";
+#endif
             return false;
         }
 
@@ -106,10 +114,14 @@ internal static class TerrainPreload
             data[^stride..].Clear();
             BinaryPrimitives.WriteInt32LittleEndian(data[4..], count - 1);
             BinaryPrimitives.WriteInt32LittleEndian(bundle[map.SizeField..], map.Size - stride);
+#if DEBUG_LOGS
             diagnostic = $"{label} redirected terrain shaders and removed preload 10490 at index {i}, entries {count} -> {count - 1}.";
+#endif
             return true;
         }
+#if DEBUG_LOGS
         diagnostic = $"{label} preload 10490 not found.";
+#endif
         return false;
     }
 }

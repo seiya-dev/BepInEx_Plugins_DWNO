@@ -2,7 +2,7 @@ using System;
 using BepInEx.Logging;
 using HarmonyLib;
 
-namespace CriWareFix;
+namespace DWNOFixes.CriWareFix;
 
 internal static class MaterialSoundFix
 {

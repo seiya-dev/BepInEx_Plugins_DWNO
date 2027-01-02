@@ -2,9 +2,9 @@
 
   <PropertyGroup>
     <TargetFramework>net6.0</TargetFramework>
-    <AssemblyName>CriWareFix</AssemblyName>
-    <Description>Prevent Unity warnings caused by invalid DontDestroyOnLoad calls on child objects</Description>
-    <Version>1.0.2</Version>
+    <AssemblyName>DWNOFixes</AssemblyName>
+    <Description>Fixes for audio, object persistence, footprints, physics, navigation and rendering in Digimon World Next Order</Description>
+    <Version>1.0.0</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <LangVersion>latest</LangVersion>
     <RestoreAdditionalProjectSources>
@@ -12,7 +12,7 @@
       https://nuget.bepinex.dev/v3/index.json;
       https://nuget.samboy.dev/v3/index.json
     </RestoreAdditionalProjectSources>
-    <RootNamespace>CriWareFix</RootNamespace>
+    <RootNamespace>DWNOFixes</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>

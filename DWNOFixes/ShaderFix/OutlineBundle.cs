@@ -2,7 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 
-namespace ShaderFix;
+namespace DWNOFixes.ShaderFix;
 
 public static class OutlineBundle
 {

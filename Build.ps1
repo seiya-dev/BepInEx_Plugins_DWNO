@@ -54,9 +54,11 @@ foreach ($project in Get-ChildItem "$Repository/*/*.csproj" -File) {
     $name = $props.AssemblyName
     $version = $props.Version
     if ($name -ne $project.BaseName -or $version -notmatch '^\d+\.\d+\.\d+$') { throw $project.FullName }
-    $sources = foreach ($file in Get-ChildItem -LiteralPath $project.DirectoryName -Filter '*.cs' -File | Sort-Object Name) {
+    $sources = foreach ($file in Get-ChildItem -LiteralPath $project.DirectoryName -Filter '*.cs' -File -Recurse | Sort-Object FullName) {
+        $relative = [IO.Path]::GetRelativePath($project.DirectoryName, $file.FullName)
+        if ($relative -match '(^|[\\/])(Backups|bin|obj)[\\/]') { continue }
         [Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree]::ParseText(
-            (Get-Content -LiteralPath $file.FullName -Raw), $parseOptions, $file.Name)
+            (Get-Content -LiteralPath $file.FullName -Raw), $parseOptions, $relative)
     }
     $metadata = @"
 [assembly:System.Reflection.AssemblyVersion("$version.0")]

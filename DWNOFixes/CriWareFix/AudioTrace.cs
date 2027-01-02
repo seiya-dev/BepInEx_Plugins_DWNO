@@ -1,10 +1,10 @@
 #if DEBUG_LOGS
 using System;
-using static CriWareFix.MaterialSoundFix;
+using static DWNOFixes.CriWareFix.MaterialSoundFix;
 using BepInEx.Logging;
 using HarmonyLib;
 
-namespace CriWareFix;
+namespace DWNOFixes.CriWareFix;
 
 internal static class AudioTrace
 {
