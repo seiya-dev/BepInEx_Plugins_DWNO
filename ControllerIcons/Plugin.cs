@@ -13,7 +13,7 @@ using KeyKind = OptionData.KeyConfigDataKind;
 
 namespace ControllerIcons;
 
-[BepInPlugin(Id, "ControllerIcons", "1.0.8")]
+[BepInPlugin(Id, "ControllerIcons", "1.1.0")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed class Plugin : BasePlugin
 {
@@ -34,9 +34,9 @@ public sealed class Plugin : BasePlugin
     {
         log = Log;
         var file = new ConfigFile(Path.Combine(Paths.ConfigPath, "ControllerIcons.cfg"), false);
-        var setting = file.Bind("Interface", "Icons", "playstation",
+        var setting = file.Bind("Controller", "Icons", "playstation",
             "Button icons: xbox, playstation, switch. Restart the game after changing this setting.");
-        var swap = file.Bind("Interface", "SwapConfirmCancel", false,
+        var swap = file.Bind("Controller", "SwapConfirmCancel", false,
             "Swap the bottom and right gamepad buttons and their prompts in playstation and switch modes. Restart the game after changing this setting.");
         file.Save();
         var mode = setting.Value.Trim().ToLowerInvariant();
