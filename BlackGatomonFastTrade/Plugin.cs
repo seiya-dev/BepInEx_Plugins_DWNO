@@ -4,13 +4,17 @@ using System.Text.RegularExpressions;
 using BepInEx;
 using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
+using UnityEngine;
 
 namespace BlackGatomonFastTrade;
 
-[BepInPlugin(Id, "BlackGatomonFastTrade", "1.0.1")]
+[BepInPlugin(Id, "BlackGatomonFastTrade", "1.0.2")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed class Plugin : BasePlugin
 {
+    // DWNO uses Unity's Unknown slot for Latin American Spanish (ns).
+    const SystemLanguage SpanishLatinAmerica = SystemLanguage.Unknown;
+
     const string Id = "SeiyaDev.DWNO.BlackGatomonFastTrade";
     static BepInEx.Logging.ManualLogSource log;
     public override void Load()
@@ -198,12 +202,12 @@ public sealed class Plugin : BasePlugin
             int sep = original.IndexOfAny(new[] { ',', '.', ' ', '\u00a0' });
             var digits = amount.ToString(CultureInfo.InvariantCulture);
             // The single-item message starts at 300, without a thousands separator.
-            string separator = sep >= 0 ? original[sep].ToString() : (int)Language.systemLaungage switch
+            string separator = sep >= 0 ? original[sep].ToString() : Language.systemLaungage switch
             {
-                10 => ",",
-                15 or 21 or 28 => ".",
-                14 or 34 => "\u00a0",
-                42 => " ",
+                SystemLanguage.English => ",",
+                SystemLanguage.German or SystemLanguage.Italian or SystemLanguage.Portuguese => ".",
+                SystemLanguage.French or SystemLanguage.Spanish => "\u00a0",
+                SpanishLatinAmerica => " ",
                 _ => ""
             };
             if (separator.Length > 0)
