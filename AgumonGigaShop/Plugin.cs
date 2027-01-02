@@ -13,12 +13,11 @@ using Shop = uShopPanel.ShopType;
 
 namespace AgumonGigaShop;
 
-[BepInPlugin(Id, "AgumonGigaShop", "1.0.1")]
+[BepInPlugin(Id, "AgumonGigaShop", "1.0.2")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed partial class Plugin : BasePlugin
 {
     const string Id = "SeiyaDev.DWNO.AgumonGigaShop";
-    static readonly string[] Names = { "Recovery Items", "Battle Items", "Stat Chips", "Digivolution Items", "Food", "Pirate Items", "Leave" };
     static ManualLogSource log;
     static Session active;
     static string path;
@@ -34,7 +33,7 @@ public sealed partial class Plugin : BasePlugin
 
     static Stock[] ReadStock()
     {
-        var result = new Stock[Names.Length];
+        var result = new Stock[Loc.SectionKeys.Length];
         var seen = new HashSet<uint>();
         int section = -1;
         foreach (var raw in File.Exists(path) ? File.ReadAllLines(path) : DefaultCatalog.Split('\n'))
@@ -43,8 +42,8 @@ public sealed partial class Plugin : BasePlugin
             if (line.Length == 0) continue;
             if (line.StartsWith("[") && line.EndsWith("]"))
             {
-                section = Array.IndexOf(Names, line[1..^1]);
-                if (section >= Names.Length - 1) section = -1;
+                section = Array.IndexOf(Loc.SectionKeys, line[1..^1]);
+                if (section >= Loc.SectionKeys.Length - 1) section = -1;
                 if (section >= 0) result[section] ??= new Stock();
                 continue;
             }
@@ -191,9 +190,9 @@ public sealed partial class Plugin : BasePlugin
         int ready, pending = -1;
         Image cursor;
         RectTransform frameRect;
-        readonly Text[] labels = new Text[Names.Length];
+        readonly Text[] labels = new Text[Loc.SectionKeys.Length];
         Font font;
-        bool Available(int i) => i == Names.Length-1 || catalogs[i]?.Count > 0;
+        bool Available(int i) => i == Loc.SectionKeys.Length-1 || catalogs[i]?.Count > 0;
 
         public Session(uShopPanel panel, int seller)
         {
@@ -222,7 +221,7 @@ public sealed partial class Plugin : BasePlugin
             {
                 Index = pending;
                 pending = -1;
-                if (Index == Names.Length-1) return Exit(Panel);
+                if (Index == Loc.SectionKeys.Length-1) return Exit(Panel);
                 Root.SetActive(false);
                 Menu = false;
                 for (int i = 0; i < StockForSelection.Count; i++) StockForSelection[i].m_sellerNo = Seller;
@@ -233,7 +232,7 @@ public sealed partial class Plugin : BasePlugin
             int delta = PadManager.IsRepeat(Button.dUp) || PadManager.IsRepeat(Button.slUp) ? -1 :
                 PadManager.IsRepeat(Button.dDown) || PadManager.IsRepeat(Button.slDown) ? 1 : 0;
             if (delta != 0)
-                do { Index = (Index + delta + Names.Length) % Names.Length; } while (!Available(Index));
+                do { Index = (Index + delta + Loc.SectionKeys.Length) % Loc.SectionKeys.Length; } while (!Available(Index));
             bool click = Input.GetMouseButtonDown(0);
             var mouse = (Vector2)Input.mousePosition;
             int hover = -1;
@@ -243,9 +242,9 @@ public sealed partial class Plugin : BasePlugin
                         Index = hover = i;
             lastMouse = mouse;
             if (old != Index) { Draw(); CriSoundManager.PlayCommonSe("S_005"); }
-            if (PadManager.IsTrigger(Button.bCANCEL)) pending = Names.Length-1;
+            if (PadManager.IsTrigger(Button.bCANCEL)) pending = Loc.SectionKeys.Length-1;
             else if (click ? hover >= 0 : PadManager.IsTrigger(Button.bOK)) pending = Index;
-            if (pending >= 0) CriSoundManager.PlayCommonSe(pending == Names.Length-1 ? "S_002" : "S_001");
+            if (pending >= 0) CriSoundManager.PlayCommonSe(pending == Loc.SectionKeys.Length-1 ? "S_002" : "S_001");
             return false;
         }
         Vector2 lastMouse = (Vector2)Input.mousePosition;
@@ -260,7 +259,7 @@ public sealed partial class Plugin : BasePlugin
         // Common selection window coordinates use a 960 x 540 reference canvas.
         const float Step = 32f;
         const float FramePadding = 10f;
-        static float RowY(int i) => (Names.Length - 1) * Step / 2 - i * Step;
+        static float RowY(int i) => (Loc.SectionKeys.Length - 1) * Step / 2 - i * Step;
 
         static T Element<T>(Transform parent, string name, float width, float height, float y) where T : Graphic
         {
@@ -359,33 +358,11 @@ public sealed partial class Plugin : BasePlugin
             }
         }
 
-        // Names are stable CFG section keys. Only the displayed labels follow the game locale.
-        static string[] MenuLabels(int language, string evolution)
-        {
-            string Evo(string fallback) => string.IsNullOrWhiteSpace(evolution) ? fallback : evolution.Trim();
-            return language switch
-            {
-                10 => new[] { Names[0], Names[1], Names[2], Evo("Digivolution") + " Items", Names[4], Names[5], Names[6] },
-                22 => new[] { "回復アイテム", "戦闘アイテム", "能力アップチップ", Evo("進化") + "アイテム", "食べ物", "海賊アイテム", "やめる" },
-                14 => new[] { "Objets de soin", "Objets de combat", "Puces de stats", "Objets de " + Evo("Digivolution").ToLowerInvariant(), "Nourriture", "Objets de pirate", "Quitter" },
-                15 => new[] { "Heilitems", "Kampfitems", "Statuschips", "Items zur " + Evo("Digitation"), "Nahrung", "Piratengegenstände", "Verlassen" },
-                21 => new[] { "Oggetti curativi", "Oggetti da battaglia", "Chip statistiche", "Oggetti per la " + Evo("Digievoluzione").ToLowerInvariant(), "Cibo", "Oggetti dei pirati", "Esci" },
-                34 => new[] { "Objetos curativos", "Objetos de combate", "Chips de atributos", "Objetos de " + Evo("Digievolución").ToLowerInvariant(), "Comida", "Objetos piratas", "Salir" },
-                42 => new[] { "Objetos de curación", "Objetos de combate", "Chips de atributos", "Objetos de " + Evo("Digievolución").ToLowerInvariant(), "Comida", "Objetos piratas", "Salir" },
-                28 => new[] { "Itens de recuperação", "Itens de batalha", "Chips de atributos", "Itens de " + Evo("Digievolução").ToLowerInvariant(), "Comida", "Itens de pirata", "Sair" },
-                23 => new[] { "회복 아이템", "전투 아이템", "능력치 강화 칩", Evo("진화") + " 아이템", "음식", "해적 아이템", "나가기" },
-                41 => new[] { "回復道具", "戰鬥道具", "能力提升晶片", Evo("進化") + "道具", "食物", "海盜道具", "離開" },
-                _ => Names
-            };
-        }
-
         Text hint;
         void Localize()
         {
             if (Language.s_LocalizeFont18) font = Language.s_LocalizeFont18;
-            string evo = Language.m_language != null && Language.m_language.ContainsKey("lang_common")
-                ? Language.GetString(1403431960u) : null;
-            var display = MenuLabels((int)Language.systemLaungage, evo == Language.error_mes ? null : evo);
+            var display = Loc.MenuLabels;
             float rowScale = 0;
             for (int i=0; i<labels.Length; i++)
             {
@@ -397,7 +374,7 @@ public sealed partial class Plugin : BasePlugin
             }
             hint.rectTransform.anchoredPosition = Vector2.zero;
             hint.font = font;
-            hint.text = Language.GetStringWithButtonIcon(3134744343u);
+            hint.text = Loc.Hint;
             float hintScale = 0;
             FitText(hint,true,ref hintScale);
         }
@@ -417,15 +394,15 @@ public sealed partial class Plugin : BasePlugin
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
             // Copy only visual resources. The original list and its input state stay untouched.
-            var box = Skin(Root.transform,"Frame",frame,523.7f,Step * Names.Length + 2 * FramePadding, frame ? Color.white : new Color(.07f,.13f,.16f,.86f));
+            var box = Skin(Root.transform,"Frame",frame,523.7f,Step * Loc.SectionKeys.Length + 2 * FramePadding, frame ? Color.white : new Color(.07f,.13f,.16f,.86f));
             var rect = frameRect = box.rectTransform;
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0,1);
             rect.anchoredPosition = new Vector2(11,-18);
             cursor = Skin(rect,"Cursor",highlight,510,32, highlight ? new Color(.7872718f,.8455882f,.721237f,1) : new Color(.82f,.66f,.2f,.72f));
             ApplyCursorMaterial(cursor);
-            for (int i=0; i<Names.Length; i++)
+            for (int i=0; i<Loc.SectionKeys.Length; i++)
             {
-                labels[i] = Element<Text>(rect,Names[i],460,Step,RowY(i));
+                labels[i] = Element<Text>(rect,Loc.SectionKeys[i],460,Step,RowY(i));
                 labels[i].fontSize = 18;
             }
             var strip = Skin(Root.transform,"Caption",caption,0,64,new Color(.127f,.15f,.162f,caption ? 1f : .65f));

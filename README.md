@@ -6,7 +6,7 @@ Personal BepInEx plugins for Digimon World: Next Order
 
 | Plugin | Description |
 | --- | --- |
-| [AgumonGigaShop](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/AgumonGigaShop-1.0.1.dll) 1.0.1 | Makes all items in Agumon's expanded shop available year-round in Floatia. |
+| [AgumonGigaShop](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/AgumonGigaShop-1.0.2.dll) 1.0.2 | Makes all items in Agumon's expanded shop available year-round in Floatia. |
 | [BigStats](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/BigStats-1.2.1.dll) 1.2.1 | Raises the HP and MP caps to 999,999 and the STR, STA, WIS and SPD caps to 99,999. |
 | [BlackGatomonFastTrade](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/BlackGatomonFastTrade-1.0.1.dll) 1.0.1 | BlackGatomon buys complete pirate sets in batches and takes the entire stack when you select an individual item. The dialogue shows the total Bit earned. |
 | [ControllerIcons](https://github.com/seiya-dev/BepInEx_Plugins_DWNO/releases/download/latest/ControllerIcons-1.1.0.dll) 1.1.0 | Set Icons to playstation (default), switch or xbox in BepInEx/config/ControllerIcons.cfg. Enable SwapConfirmCancel to confirm with Circle on PlayStation or A on Switch. Restart the game after changing settings. |
