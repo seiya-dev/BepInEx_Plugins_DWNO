@@ -11,7 +11,7 @@ using Mode = uFieldItemPanel.Type;
 
 namespace UnifiedInventory;
 
-[BepInPlugin(Id, "UnifiedInventory", "1.0.0")]
+[BepInPlugin(Id, "UnifiedInventory", "1.0.1")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed class Plugin : BasePlugin
 {
@@ -26,6 +26,14 @@ public sealed class Plugin : BasePlugin
     {
         log = Log;
         Harmony.CreateAndPatchAll(typeof(Plugin), Id);
+    }
+
+    // Before the first localization pass, the prefab still contains its lookup key.
+    static string ResolveOriginalTitle(string text)
+    {
+        if (text != "item_category_0") return text;
+        string title = Language.GetString(text);
+        return string.IsNullOrEmpty(title) || title == Language.error_mes || title == text ? "Normal" : title;
     }
 
     // The game has already collected its five lists, but has not picked
@@ -43,7 +51,23 @@ public sealed class Plugin : BasePlugin
                 if (active.panel) active.Restore();
                 active = null;
             }
-            if (!__0 || panel.m_type is not (Mode.Care or Mode.Camp or Mode.Digivice)) return;
+            if (!__0) return;
+            if (panel.m_type == Mode.Event)
+            {
+                // TalkMain uses the original category indices for item selection.
+                if (!panel.m_tabCursorObject) return;
+                var tab = panel.m_tabCursorObject.transform.parent.Find("Consumption/Text");
+                if (!tab) return;
+                var label = tab.GetComponent<Text>();
+                if (!label) return;
+                string title = ResolveOriginalTitle(label.text);
+                if (title != label.text) label.text = title;
+#if DEBUG_LOGS
+                log.LogInfo($"Dialogue inventory opened with first tab '{title}'.");
+#endif
+                return;
+            }
+            if (panel.m_type is not (Mode.Care or Mode.Camp or Mode.Digivice)) return;
             var tabs = panel.m_itemTabList;
             if (tabs == null || tabs.Length != 5 || !panel.m_tabCursorObject) return;
 
@@ -172,7 +196,7 @@ public sealed class Plugin : BasePlugin
                 visible[i].anchoredPosition = positions[i];
                 visible[i].sizeDelta = sizes[i];
             }
-            label.text = original;
+            label.text = ResolveOriginalTitle(original);
             food.gameObject.SetActive(showFood);
             evolution.gameObject.SetActive(showEvolution);
         }
