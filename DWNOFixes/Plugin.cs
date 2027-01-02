@@ -5,7 +5,7 @@ using HarmonyLib;
 
 namespace DWNOFixes;
 
-[BepInPlugin(Id, "DWNOFixes", "1.0.1")]
+[BepInPlugin(Id, "DWNOFixes", "1.0.2")]
 [BepInProcess("Digimon World Next Order.exe")]
 [BepInDependency(CriWare, BepInDependency.DependencyFlags.SoftDependency)]
 [BepInDependency(FootPrint, BepInDependency.DependencyFlags.SoftDependency)]
