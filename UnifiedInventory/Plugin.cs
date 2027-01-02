@@ -11,12 +11,11 @@ using Mode = uFieldItemPanel.Type;
 
 namespace UnifiedInventory;
 
-[BepInPlugin(Id, "UnifiedInventory", "1.0.1")]
+[BepInPlugin(Id, "UnifiedInventory", "1.0.2")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed class Plugin : BasePlugin
 {
     const string Id = "SeiyaDev.DWNO.UnifiedInventory";
-    const uint ItemsLabel = 1488434183;
     const Kind Regular = Kind.KindBattleBit | Kind.KindOtherBit | Kind.KindRecoveryBit |
                          Kind.KindFoodBit | Kind.KindEvolutionBit;
     static ManualLogSource log;
@@ -26,14 +25,6 @@ public sealed class Plugin : BasePlugin
     {
         log = Log;
         Harmony.CreateAndPatchAll(typeof(Plugin), Id);
-    }
-
-    // Before the first localization pass, the prefab still contains its lookup key.
-    static string ResolveOriginalTitle(string text)
-    {
-        if (text != "item_category_0") return text;
-        string title = Language.GetString(text);
-        return string.IsNullOrEmpty(title) || title == Language.error_mes || title == text ? "Normal" : title;
     }
 
     // The game has already collected its five lists, but has not picked
@@ -60,7 +51,7 @@ public sealed class Plugin : BasePlugin
                 if (!tab) return;
                 var label = tab.GetComponent<Text>();
                 if (!label) return;
-                string title = ResolveOriginalTitle(label.text);
+                string title = Loc.OriginalTitle(label.text);
                 if (title != label.text) label.text = title;
 #if DEBUG_LOGS
                 log.LogInfo($"Dialogue inventory opened with first tab '{title}'.");
@@ -165,8 +156,7 @@ public sealed class Plugin : BasePlugin
 
         internal void Apply()
         {
-            string title = Language.GetString(ItemsLabel);
-            label.text = string.IsNullOrEmpty(title) || title == Language.error_mes ? "Items" : title;
+            label.text = Loc.Items;
             food.gameObject.SetActive(true);
             evolution.gameObject.SetActive(false);
             for (int i = 0; i < visible.Length; i++)
@@ -196,7 +186,7 @@ public sealed class Plugin : BasePlugin
                 visible[i].anchoredPosition = positions[i];
                 visible[i].sizeDelta = sizes[i];
             }
-            label.text = ResolveOriginalTitle(original);
+            label.text = Loc.OriginalTitle(original);
             food.gameObject.SetActive(showFood);
             evolution.gameObject.SetActive(showEvolution);
         }
