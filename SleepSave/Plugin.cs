@@ -13,12 +13,11 @@ using Objects = Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<U
 
 namespace SleepSave;
 
-[BepInPlugin(Id, "SleepSave", "1.0.0")]
+[BepInPlugin(Id, "SleepSave", "1.0.1")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed class Plugin : BasePlugin
 {
     const string Id = "SeiyaDev.DWNO.SleepSave";
-    const string Slot = "Sleep + Save";
     const int ExtraSlot = 3;
     static ManualLogSource log;
     public override void Load()
@@ -160,33 +159,6 @@ public sealed class Plugin : BasePlugin
         if (__instance.name == Id) __instance.m_saveData.m_saveDataFileName = FileName();
     }
 
-    // LanguageSwitcher replaces the tables when changing languages in-game.
-    static IntPtr tableId;
-    static int languageCode;
-    static string careChoice, campChoice;
-
-    static string LocalizedSlot(bool camp)
-    {
-        var tables = Language.m_language;
-        if (tables == null) return Slot;
-        int code = (int)Language.systemLaungage;
-        if (tables.Pointer != tableId || code != languageCode || careChoice == null)
-        {
-            if (!tables.ContainsKey("lang_common")) return Slot;
-            string save = Language.GetString("digi_top_command_7");
-            string sleep = Language.GetString("care_cmd_1");
-            string tent = Language.GetString("camp_ui_3");
-            if (!Valid(save) || !Valid(sleep) || !Valid(tent)) return Slot;
-            careChoice = sleep + " + " + save;
-            campChoice = tent + " + " + save;
-            tableId = tables.Pointer;
-            languageCode = code;
-        }
-        return camp ? campChoice : careChoice;
-    }
-
-    static bool Valid(string value) => !string.IsNullOrWhiteSpace(value) && value != Language.error_mes;
-
     static void SetLabel(Text text)
     {
         var loc = text.GetComponent<TextLocalize>();
@@ -203,7 +175,7 @@ public sealed class Plugin : BasePlugin
         if (target.font != source.font) target.font = source.font;
         if (target.fontSize != source.fontSize) target.fontSize = source.fontSize;
         if (target.fontStyle != source.fontStyle) target.fontStyle = source.fontStyle;
-        string choice = LocalizedSlot(camp);
+        string choice = camp ? Loc.CampChoice : Loc.CareChoice;
         if (target.text != choice) target.text = choice;
         if (target.color != source.color) target.color = source.color;
         var scale = source.transform.localScale;
@@ -307,8 +279,7 @@ public sealed class Plugin : BasePlugin
         {
             var sleep = cmd.m_choice[1];
             var text = cmd.m_choiceText[1];
-            var expected = Language.GetString("care_cmd_1");
-            if (Valid(expected) && text.text.Trim() != expected.Trim()) return;
+            if (!Loc.MatchesSleep(text.text)) return;
             float dy = -56*(n-1);
             button = Clone(sleep, dy);
             // Care draws all button backgrounds before the shared Cursor and Text.
