@@ -14,50 +14,12 @@ using UnityEngine.UI;
 
 namespace LanguageSwitcher;
 
-[BepInPlugin(Id, "LanguageSwitcher", "1.0.5")]
+[BepInPlugin(Id, "LanguageSwitcher", "1.0.6")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed class Plugin : BasePlugin
 {
     const string Id = "SeiyaDev.DWNO.LanguageSwitcher";
     const string Row = "SeiyaDev_TextLanguage";
-
-    static readonly (string Name, int Code)[] Languages = {
-        ("English", 10), ("Japanese", 22), ("French", 14), ("German", 15),
-        ("Italian", 21), ("Spanish", 34), ("Spanish (LA)", 42),
-        ("Portuguese (BR)", 28), ("Korean", 23), ("Chinese (TW)", 41), ("Steam", -1)
-    };
-
-    // Each selection loads its own locale before Draw. These are the native
-    // self-name keys in lang_common, indexed by the game's language code.
-    static readonly Dictionary<int, (uint Key, string Label)> Labels = new()
-    {
-        [10] = (1257993295, "Text Language"),
-        [22] = (4265995129, "表示言語"),
-        [14] = (3072630501, "Langue du texte"),
-        [15] = (315879527, "Textsprache"),
-        [21] = (2394094715, "Lingua del testo"),
-        [34] = (3004602705, "Idioma del texto"),
-        [42] = (0, "Idioma del texto"),
-        [28] = (3060161075, "Idioma do texto"),
-        [23] = (549426691, "텍스트 언어"),
-        [41] = (1105900815, "顯示語言")
-    };
-    static (uint Key, string Label) ActiveLabels =>
-        Labels.TryGetValue((int)Language.systemLaungage, out var labels) ? labels : Labels[10];
-
-    static string DisplayName()
-    {
-        int code = Languages[selected].Code;
-        if (code == -1) return "Steam";
-        // The Spanish key in the Latin American table explicitly says Spain.
-        if (code == 42) return "Español (Latinoamérica)";
-        if (Language.m_language != null && Language.m_language.ContainsKey("lang_common"))
-        {
-            string value = Language.GetString(Labels[code].Key);
-            if (!string.IsNullOrEmpty(value) && value != Language.error_mes) return value;
-        }
-        return Languages[selected].Name;
-    }
 
     static ConfigEntry<string> preference;
     static ManualLogSource logger;
@@ -68,12 +30,12 @@ public sealed class Plugin : BasePlugin
         var path = Path.Combine(Paths.ConfigPath, "LanguageSwitcher.cfg");
         var old = Path.Combine(Paths.ConfigPath, Id + ".cfg");
         if (!File.Exists(path) && File.Exists(old)) File.Move(old, path);
-        var config = new ConfigFile(path, false, new BepInPlugin(Id, "LanguageSwitcher", "1.0.5"));
+        var config = new ConfigFile(path, false, new BepInPlugin(Id, "LanguageSwitcher", "1.0.6"));
         preference = config.Bind("Interface", "TextLanguage", "Steam",
             "Text language selected in Options. Steam follows the client.");
-        int index = Array.FindIndex(Languages, l => l.Name == preference.Value);
-        if (index >= 0 && Languages[index].Code >= 0)
-            Language.m_systemLangage = Languages[index].Code;
+        int index = Array.FindIndex(Loc.Languages, l => l.Name == preference.Value);
+        if (index >= 0 && Loc.Languages[index].Code is SystemLanguage code)
+            Language.m_systemLangage = (int)code;
         Harmony.CreateAndPatchAll(typeof(Plugin), Id);
         Log.LogInfo($"Text language: {preference.Value}");
     }
@@ -131,17 +93,17 @@ public sealed class Plugin : BasePlugin
     static bool IsRow(uOptionPanelItemBase item) => item.gameObject.name == Row;
     static void ReadChoice(uOptionPanelItemCameraH item)
     {
-        current = Array.FindIndex(Languages, l => l.Code == (int)Language.systemLaungage);
-        selected = Array.FindIndex(Languages, l => l.Name == preference.Value);
-        if (selected < 0 || Languages[selected].Code == -1) selected = current;
+        current = Array.FindIndex(Loc.Languages, l => l.Code == Language.systemLaungage);
+        selected = Array.FindIndex(Loc.Languages, l => l.Name == preference.Value);
+        if (selected < 0 || Loc.Languages[selected].Code == null) selected = current;
         if (selected < 0) selected = 0;
         Draw(item);
     }
     static void Draw(uOptionPanelItemCameraH item)
     {
         var title = item.transform.Find("Head/Text").GetComponent<Text>();
-        title.text = ActiveLabels.Label;
-        item.m_cameraType.text = DisplayName();
+        title.text = Loc.TextLanguage;
+        item.m_cameraType.text = Loc.DisplayName(selected);
         AutoFit(title.GetComponent<TextLocalize>());
         AutoFit(item.m_cameraType.GetComponent<TextLocalize>());
         if (item.m_caption && item.m_command != null && item.m_command.m_KeyCursorController != null &&
@@ -212,7 +174,7 @@ public sealed class Plugin : BasePlugin
             return;
         }
         pending = null;
-        var job = new Switch(item, (selected + 1) % Languages.Length);
+        var job = new Switch(item, (selected + 1) % Loc.Languages.Length);
         pending = job;
         try { job.Open(); }
         catch (Exception ex) { job.Fail(ex); }
@@ -263,13 +225,6 @@ public sealed class Plugin : BasePlugin
         if (small) small.hideFlags |= HideFlags.DontUnloadUnusedAsset;
     }
 
-    // Graphics stores translated options in-place during Setup. Rebuild them
-    // from the prefab keys, since a short string such as "ON" is ambiguous.
-    static readonly string[] GraphicsTitles = {
-        "panel_graphics_item_03", "panel_graphics_item_02",
-        "panel_graphics_item_01", "panel_graphics_item_00"
-    };
-
     [HarmonyPatch(typeof(uOptionGraphicsPanelCommand), "enablePanel")]
     [HarmonyPostfix]
     static void RefreshGraphics(uOptionGraphicsPanelCommand __instance)
@@ -277,12 +232,12 @@ public sealed class Plugin : BasePlugin
         foreach (var item in __instance.GetComponentsInChildren<uOptionGraphicPanelItem>(true))
         {
             int type = (int)item.m_graphicsSettingType;
-            if (type < 0 || type >= GraphicsTitles.Length || !item.m_Text) continue;
+            if (!Loc.HasGraphicsTitle(type) || !item.m_Text) continue;
             var head = item.transform.Find("Head/Text");
             var label = head ? head.GetComponent<Text>() : null;
             if (label)
             {
-                label.text = Language.GetString(GraphicsTitles[type]);
+                label.text = Loc.GraphicsTitle(type);
                 var rect = label.rectTransform;
                 var scale = rect.localScale;
                 float height = item.m_Text.rectTransform.localScale.y;
@@ -299,16 +254,16 @@ public sealed class Plugin : BasePlugin
             if (type == 0) continue;
             var values = item.m_settingList;
             if (values == null || values.Length == 0 || values[0] == null ||
-                values[0].StartsWith("panel_graphics_", StringComparison.Ordinal)) continue;
+                Loc.IsGraphicsKey(values[0])) continue;
             if (type == 1 && values.Length == 3)
             {
                 for (int i = 0; i < values.Length; i++)
-                    values[i] = Language.GetString("panel_graphics_param_screenmode_0" + i);
+                    values[i] = Loc.ScreenMode(i);
             }
             else if (type >= 2 && values.Length == 2)
             {
-                values[0] = Language.GetString("panel_graphics_param_01");
-                values[1] = Language.GetString("panel_graphics_param_00");
+                values[0] = Loc.GraphicsOff;
+                values[1] = Loc.GraphicsOn;
             }
             else continue;
             int index = item.m_settingNum;
@@ -327,8 +282,7 @@ public sealed class Plugin : BasePlugin
         int count = Math.Min(labels.Count, (int)OptionData.KeyConfigDataKind.MAX);
         for (int i = 0; i < count; i++)
         {
-            var key = "panel_keyconfig_" + (OptionData.KeyConfigDataKind)i;
-            string label = Language.GetString(key);
+            string label = Loc.KeyLabel((OptionData.KeyConfigDataKind)i);
             if (!string.IsNullOrEmpty(label) && label != Language.error_mes)
                 labels[i] = label;
         }
@@ -344,19 +298,6 @@ public sealed class Plugin : BasePlugin
             AutoFit(item.m_HeadText.GetComponent<TextLocalize>());
         }
     }
-
-    static string ProgressMessage() => (int)Language.systemLaungage switch
-    {
-        22 => "表示言語を切り替えています...",
-        14 => "Changement de la langue du texte...",
-        15 => "Textsprache wird geändert...",
-        21 => "Cambio della lingua del testo...",
-        34 or 42 => "Cambiando el idioma del texto...",
-        28 => "Alterando o idioma do texto...",
-        23 => "텍스트 언어를 변경하는 중입니다...",
-        41 => "正在切換顯示語言...",
-        _ => "Changing text language..."
-    };
 
     static Switch pending;
     [HarmonyPatch(typeof(uOptionPanel), "Update")]
@@ -380,7 +321,8 @@ public sealed class Plugin : BasePlugin
         public readonly float started = Time.realtimeSinceStartup;
         readonly uOptionPanelItemCameraH row;
         readonly int next;
-        int code, remaining;
+        SystemLanguage code;
+        int remaining;
         readonly Dictionary<string, TextAsset> loaded = new();
         readonly Dictionary<string, string> replace = new();
         Font large, small;
@@ -396,20 +338,36 @@ public sealed class Plugin : BasePlugin
         const float DialogPause = 0.5f;
         float nextStep = float.PositiveInfinity, closeAt;
         Text messageLabel;
-        Font nextMessageFont;
+        Font previousMessageFont;
 
         public void Open()
         {
             var command = row.m_command;
             panel = command ? command.OptionPanel : null;
-            if (!panel || !panel.m_messageWindow) { Begin(); return; }
-            Draw(row);
-            locked = command.EnableInput;
-            command.EnableInput = false;
+            if (panel && panel.m_messageWindow)
+            {
+                Draw(row);
+                locked = command.EnableInput;
+                command.EnableInput = false;
+            }
+            PrepareLanguage();
+        }
+
+        void ShowDialog()
+        {
+            if (!panel || !panel.m_messageWindow) { LoadTables(); return; }
             var window = panel.m_messageWindow;
-            window.SetMessage(ProgressMessage(), (uCommonMessageWindow.Pos)(-1));
-            window.SetButtonActive((uCommonMessageWindow.ButtonType)0, false);
             messageLabel = window.m_label;
+            // Bind the destination font before SetMessage measures the new text.
+            if (messageLabel && large && small)
+            {
+                previousMessageFont = messageLabel.font;
+                bool useSmall = previousMessageFont && (previousMessageFont == Language.s_LocalizeFont18 ||
+                    previousMessageFont.name.Contains("_18"));
+                messageLabel.font = useSmall ? small : large;
+            }
+            window.SetMessage(Loc.ProgressMessage(code), (uCommonMessageWindow.Pos)(-1));
+            window.SetButtonActive((uCommonMessageWindow.ButtonType)0, false);
             // Follow Audio Language's animation and pauses on either side of the load.
             panel.StartCoroutine(panel.waitAnimation((Action)(() => nextStep = Time.realtimeSinceStartup + DialogPause)));
         }
@@ -425,10 +383,10 @@ public sealed class Plugin : BasePlugin
             if (!done && elapsed > 15f)
             {
                 var missing = new List<string>();
-                if (!loading) missing.Add("opening animation");
+                if (!loading && !messageLabel) missing.Add("destination font");
+                else if (!loading) missing.Add("opening animation");
                 else
                 {
-                    if (!large || !small) missing.Add("font/fotbmp" + (code == 22 ? "" : Language.GetLanguageFileCode((SystemLanguage)code)));
                     foreach (var name in replace.Values)
                         if (!loaded.ContainsKey(name) && !startup.ContainsKey(name)) missing.Add(name);
                 }
@@ -437,7 +395,7 @@ public sealed class Plugin : BasePlugin
             }
             if (Time.realtimeSinceStartup < nextStep) return;
             if (done) Close();
-            else if (!loading) Begin();
+            else if (!loading) LoadTables();
         }
 
         void Close()
@@ -445,7 +403,7 @@ public sealed class Plugin : BasePlugin
             if (closing) return;
             closing = true;
             closeAt = Time.realtimeSinceStartup - started;
-            if (panel && panel.m_messageWindow)
+            if (messageLabel && panel && panel.m_messageWindow)
             {
                 try { panel.Close((Action)Release); }
                 catch (Exception ex) { logger.LogWarning(ex); Release(); }
@@ -458,27 +416,28 @@ public sealed class Plugin : BasePlugin
             if (pending != this) return;
             pending = null;
             if (row && locked && row.m_command) row.m_command.EnableInput = true;
-            if (messageLabel && nextMessageFont) messageLabel.font = nextMessageFont;
+            if (messageLabel && previousMessageFont) messageLabel.font = previousMessageFont;
             if (row) Draw(row);
         }
 
-        void Begin()
+        static SystemLanguage SteamLanguage()
         {
-            loading = true;
-            original = Language.GetLanguageFileCode();
-            code = Languages[next].Code;
-            if (code == -1)
+            int saved = Language.m_systemLangage;
+            try
             {
-                int saved = Language.m_systemLangage;
-                try
-                {
-                    Language.m_systemLangage = -1;
-                    code = (int)Language.systemLaungage;
-                }
-                finally { Language.m_systemLangage = saved; }
+                // Clear the game's override while querying the Steam locale.
+                Language.m_systemLangage = -1;
+                return Language.systemLaungage;
             }
-            string suffix = Language.GetLanguageFileCode((SystemLanguage)code);
-            if (original == suffix) { Finish(); return; }
+            finally { Language.m_systemLangage = saved; }
+        }
+
+        void PrepareLanguage()
+        {
+            original = Language.GetLanguageFileCode();
+            code = Loc.Languages[next].Code ?? SteamLanguage();
+            string suffix = Language.GetLanguageFileCode(code);
+            if (original == suffix) { ShowDialog(); return; }
             foreach (var key in Keys(Language.m_language))
                 if (key.EndsWith(original, StringComparison.OrdinalIgnoreCase))
                     replace.Add(key, key.Substring(0, key.Length - original.Length) + suffix);
@@ -488,7 +447,7 @@ public sealed class Plugin : BasePlugin
                 startupSuffix = original;
                 initialLarge = Language.s_LocalizeFont;
                 initialSmall = Language.s_LocalizeFont18;
-                if (Language.IsJapanese && (!initialLarge || !initialSmall))
+                if (panel && Language.IsJapanese && (!initialLarge || !initialSmall))
                 {
                     // A Japanese startup can use the menu's own fonts. Only take
                     // fonts bound to this menu, never similarly named controller assets.
@@ -511,17 +470,27 @@ public sealed class Plugin : BasePlugin
                 large = initialLarge;
                 small = initialSmall;
             }
-            remaining = replace.Count + 1;
             logger.LogInfo($"Loading {original} -> {suffix}, {replace.Count} tables");
             // Menu prefabs contain Switch and PlayStation fonts with identical names.
             // Use only the PC font pair loaded at startup or from font/fotbmp.
-            if (code == 22 && japaneseLarge && japaneseSmall)
+            if (code == SystemLanguage.Japanese && japaneseLarge && japaneseSmall)
             {
                 large = japaneseLarge;
                 small = japaneseSmall;
             }
-            if (large && small) { remaining--; logger.LogInfo("Reusing fonts for " + suffix); }
-            else Request("font/fotbmp" + (code == 22 ? "" : suffix), null);
+            if (large && small)
+            {
+                logger.LogInfo("Reusing fonts for " + suffix);
+                ShowDialog();
+            }
+            else Request("font/fotbmp" + (code == SystemLanguage.Japanese ? "" : suffix), null);
+        }
+
+        void LoadTables()
+        {
+            loading = true;
+            remaining = replace.Count;
+            if (remaining == 0) { Finish(); return; }
             foreach (var name in replace.Values)
             {
                 if (startup.TryGetValue(name, out var table) && table.GetParams() != null)
@@ -557,7 +526,8 @@ public sealed class Plugin : BasePlugin
                     }
                     if (name == null ? !small || !large : !loaded.ContainsKey(name))
                         throw new IOException("Missing asset in " + path);
-                    if (--remaining == 0) Commit();
+                    if (name == null) ShowDialog();
+                    else if (--remaining == 0) Commit();
                 }
                 catch (Exception ex) { Fail(new IOException("Loading " + path, ex)); }
             };
@@ -592,7 +562,7 @@ public sealed class Plugin : BasePlugin
                 }
                 Language.s_LocalizeFont = large;
                 Language.s_LocalizeFont18 = small;
-                Language.m_systemLangage = code;
+                Language.m_systemLangage = (int)code;
             }
             catch
             {
@@ -602,12 +572,14 @@ public sealed class Plugin : BasePlugin
                 Language.s_LocalizeFont18 = oldSmall;
                 throw;
             }
-            if (code == 22)
+            if (code == SystemLanguage.Japanese)
             {
                 japaneseLarge = large;
                 japaneseSmall = small;
                 KeepFonts(large, small);
             }
+            // The dialog font is now the active locale's font. Only restore it on failure.
+            previousMessageFont = null;
             try { Refresh(old, oldLarge, oldSmall); }
             catch (Exception ex) { logger.LogWarning(ex); }
             Finish();
@@ -616,9 +588,9 @@ public sealed class Plugin : BasePlugin
         {
             done = true;
             selected = next;
-            current = Array.FindIndex(Languages, l => l.Code == code);
+            current = Array.FindIndex(Loc.Languages, l => l.Code == code);
             if (row) Draw(row);
-            preference.Value = Languages[next].Name;
+            preference.Value = Loc.Languages[next].Name;
             if (!panel || !panel.m_messageWindow) Release();
             else nextStep = Time.realtimeSinceStartup + DialogPause;
             logger.LogInfo("Active language: " + Language.GetLanguageFileCode());
@@ -664,7 +636,7 @@ public sealed class Plugin : BasePlugin
             int changed = 0, fonts = 0, restored = 0;
             foreach (var text in Resources.FindObjectsOfTypeAll<Text>())
             {
-                if (!text || !text.gameObject.scene.IsValid()) continue;
+                if (!text || text == messageLabel || !text.gameObject.scene.IsValid()) continue;
                 var loc = text.GetComponent<TextLocalize>();
                 bindings.TryGetValue(text.GetInstanceID(), out var saved);
                 if (saved != null && saved.target != text) saved = null;
@@ -678,12 +650,9 @@ public sealed class Plugin : BasePlugin
                 if (!fixedFont && (localizedFont || size == 18 || size == 27))
                 {
                     bool useSmall = size == 18 || (size != 27 && font && (font == oldSmall || font.name.Contains("_18")));
-                    // Keep the original message readable until the closing animation ends.
-                    if (text == messageLabel) nextMessageFont = useSmall ? small : large;
-                    else text.font = useSmall ? small : large;
+                    text.font = useSmall ? small : large;
                     fonts++;
                 }
-                if (text == messageLabel) continue;
                 if (row && text.transform.IsChildOf(row.transform)) continue;
                 string value = Translate(text.text);
                 string key = loc ? loc.m_languageCode : saved?.key;
