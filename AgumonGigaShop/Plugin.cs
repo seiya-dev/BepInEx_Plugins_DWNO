@@ -1,6 +1,4 @@
 using System;
-using System.IO;
-using System.Collections.Generic;
 using BepInEx;
 using BepInEx.Logging;
 using BepInEx.Unity.IL2CPP;
@@ -13,63 +11,43 @@ using Shop = uShopPanel.ShopType;
 
 namespace AgumonGigaShop;
 
-[BepInPlugin(Id, "AgumonGigaShop", "1.0.2")]
+[BepInPlugin(Id, "AgumonGigaShop", "1.0.3")]
 [BepInProcess("Digimon World Next Order.exe")]
 public sealed partial class Plugin : BasePlugin
 {
     const string Id = "SeiyaDev.DWNO.AgumonGigaShop";
     static ManualLogSource log;
     static Session active;
-    static string path;
 
     public override void Load()
     {
         log = Log;
-        path = Path.Combine(Paths.ConfigPath, "AgumonGigaShop.cfg");
-        try { if (!File.Exists(path)) File.WriteAllText(path, DefaultCatalog); }
-        catch (Exception e) { log.LogWarning(e.Message); }
         Harmony.CreateAndPatchAll(typeof(Plugin), Id);
     }
 
-    static Stock[] ReadStock()
+    static Stock[] BuildStock()
     {
-        var result = new Stock[Loc.SectionKeys.Length];
-        var seen = new HashSet<uint>();
-        int section = -1;
-        foreach (var raw in File.Exists(path) ? File.ReadAllLines(path) : DefaultCatalog.Split('\n'))
+        var result = new Stock[Catalog.Length];
+        for (int section = 0; section < Catalog.Length; section++)
         {
-            var line = raw.Split('#',';')[0].Trim();
-            if (line.Length == 0) continue;
-            if (line.StartsWith("[") && line.EndsWith("]"))
+            var (price, items) = Catalog[section];
+            var list = new Stock();
+            result[section] = list;
+            foreach (uint id in items)
             {
-                section = Array.IndexOf(Loc.SectionKeys, line[1..^1]);
-                if (section >= Loc.SectionKeys.Length - 1) section = -1;
-                if (section >= 0) result[section] ??= new Stock();
-                continue;
+                var item = ParameterItemData.GetParam(id);
+                if (item == null || item.m_id != id || item.m_kind < 0 || item.m_kind > 4 ||
+                    item.m_sortID < 0 || (price == 0 && item.m_price <= 0))
+                {
+                    log.LogWarning("Unavailable shop item " + id);
+                    continue;
+                }
+                list.Add(new ParameterShopItemData {
+                    m_id = id, m_itemID = id, m_price = price, m_sortID = item.m_sortID,
+                    m_buildID = 1943318420u, m_grade = 1, m_random = 100,
+                    m_scenarioEventFlagName = 4011245244u, m_soldOutFlag = 0, m_soldOutTime = 1
+                });
             }
-            if (section < 0) continue;
-            var parts = line.Split('=');
-            if (parts.Length != 2 || !TryItemId(parts[0], out uint id) ||
-                !int.TryParse(parts[1], out int price) || price < 0 || price > 9999999 ||
-                seen.Contains(id))
-            {
-                log.LogWarning("Skipping shop entry " + line);
-                continue;
-            }
-            var item = ParameterItemData.GetParam(id);
-            if (item == null || item.m_id != id || item.m_kind < 0 || item.m_kind > 4 ||
-                item.m_sortID < 0 || (price == 0 && item.m_price <= 0))
-            {
-                log.LogWarning("Unavailable shop item " + id);
-                continue;
-            }
-            seen.Add(id);
-            var list = result[section];
-            list.Add(new ParameterShopItemData {
-                m_id = id, m_itemID = id, m_price = price, m_sortID = item.m_sortID,
-                m_buildID = 1943318420u, m_grade = 1, m_random = 100,
-                m_scenarioEventFlagName = 4011245244u, m_soldOutFlag = 0, m_soldOutTime = 1
-            });
         }
         return result;
     }
@@ -81,20 +59,6 @@ public sealed partial class Plugin : BasePlugin
         foreach (char c in key)
             hash = unchecked(hash * 16777619u) ^ c;
         return hash;
-    }
-
-    static bool TryItemId(string input, out uint id)
-    {
-        string value = input.Trim();
-        if (value.StartsWith("item_", StringComparison.OrdinalIgnoreCase))
-        {
-            id = ItemId(value.ToLowerInvariant());
-            return true;
-        }
-        return value.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
-            ? uint.TryParse(value[2..], System.Globalization.NumberStyles.AllowHexSpecifier,
-                System.Globalization.CultureInfo.InvariantCulture, out id)
-            : uint.TryParse(value, out id);
     }
 
     // Only the four seasonal sellers at the Square. Never change the SELL panel.
@@ -182,7 +146,7 @@ public sealed partial class Plugin : BasePlugin
     {
         public readonly uShopPanel Panel;
         public readonly int Seller;
-        readonly Stock[] catalogs = ReadStock();
+        readonly Stock[] catalogs = BuildStock();
         public Stock StockForSelection => catalogs[Index];
         public int Index;
         public bool Menu;
@@ -192,7 +156,7 @@ public sealed partial class Plugin : BasePlugin
         RectTransform frameRect;
         readonly Text[] labels = new Text[Loc.SectionKeys.Length];
         Font font;
-        bool Available(int i) => i == Loc.SectionKeys.Length-1 || catalogs[i]?.Count > 0;
+        bool Available(int i) => i == Loc.SectionKeys.Length-1 || catalogs[i].Count > 0;
 
         public Session(uShopPanel panel, int seller)
         {

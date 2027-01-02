@@ -7,7 +7,7 @@ internal static class Loc
     // DWNO uses Unity's Unknown slot for Latin American Spanish (ns).
     const SystemLanguage SpanishLatinAmerica = SystemLanguage.Unknown;
 
-    // Stable CFG section keys and UI object names, independent of the display language.
+    // Stable UI object names, independent of the display language.
     internal static readonly string[] SectionKeys = { "Recovery Items", "Battle Items", "Stat Chips", "Digivolution Items", "Food", "Pirate Items", "Leave" };
 
     internal static string Hint => Language.GetStringWithButtonIcon("RESTAURANT_CAPTION_1");
